@@ -124,3 +124,25 @@ dialog{background:#202124;color:var(--type);padding:24px;max-width:min(515px,94v
 .take .takeFiles{gap:6px}
 .take .remove{order:10}
 .live .agentTake,.live .nativeTake{pointer-events:none;opacity:.5}
+#references{margin:12px 0;padding:14px;background:#1a2130;border:1px solid #354969;border-radius:16px}
+#refTitle{font-size:1.04rem}
+#ownMemo{margin:10px 0 0;width:100%;background:#293e63;color:#e3efff}
+#references>p{margin:6px 0 12px;font-size:.88rem;color:#c5d1e6}
+#references .filebtn,#soloRec{width:100%;min-height:44px}
+#references .filebtn{background:#293e63;color:#e3efff}
+#references .tools{justify-content:center}
+#inspiration{margin-top:12px;color:#cbd9ec;font-size:.88rem}
+#inspiration summary{padding:7px 0;cursor:pointer;font-weight:600}
+#inspiration label{display:block;margin:10px 0 6px}
+#listenTitle{width:100%;background:#121722;border:1px solid #495773;border-radius:10px;padding:10px;font-size:1rem}
+#inspiration a{margin-top:7px;width:100%;color:#dbf8e6;background:#214533}
+#inspiration .tools{gap:4px}
+#inspiration button{padding-inline:7px;flex:auto;font-size:.83rem}
+#inspiration button[aria-pressed=true]{background:#e2edff;color:#152542}
+#inspiration p{font-size:.875rem;line-height:1.45}
+#inspiration #exercise{color:#e2edff}
+#references .take{padding-bottom:0}
+#references .filebtn:focus-within{outline:2px solid #bdd8ff}
+#refInfo{display:block;color:#b9c9e6;font-size:.82rem;line-height:1.42;margin-top:8px}
+#refView .take{padding-bottom:0;margin-top:12px}
+#refView .takeSpan{margin-bottom:4px}

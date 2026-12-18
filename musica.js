@@ -225,6 +225,31 @@ const Music = (() => {
       zona:enough?[name(quantile(notes,.15)),name(quantile(notes,.85))]:null,
       centroSpettraleHz:enough?Math.round(quantile(centers,.5)):null,scartoMs:lag,consiglio:tip}
   }
+  // Memo indipendenti dal brano. Nessuna correzione di intonazione o durata.
+  function joinMemos(parts,rate){
+    const gap=Math.round(rate*.35);
+    if(!parts.length)throw Error('Scegli un memo vocale.');
+    const length=parts.reduce((n,x)=>n+x.length,0)+gap*(parts.length-1);
+    if(length>900*rate)throw Error('Scegli fino a 15 minuti di memo complessivi.');
+    const samples=parts.length===1?parts[0]:new Float32Array(length),starts=[];
+    let cursor=0;
+    for(const [i,x] of parts.entries()){
+      let peak=0;
+      for(const value of x)peak=Math.max(peak,Math.abs(value));
+      if(!(peak>=.00005))throw Error('Il memo '+(i+1)+' sembra muto. Controlla il file.');
+      starts.push(cursor/rate);
+      if(parts.length>1){
+        samples.set(x,cursor);
+        const n=Math.min(Math.floor(x.length/2),Math.round(rate*.005));
+        for(let j=0;j<n;j++){
+          if(i>0)samples[cursor+j]*=j/n;
+          if(i<parts.length-1)samples[cursor+x.length-1-j]*=j/n
+        }
+      }
+      cursor+=x.length+gap
+    }
+    return {samples,starts}
+  }
   // Le prese sono ordinate dall'originale all'ultima correzione.
   function layout(takes,rate,length){
     const clips=[],ranges=[];
@@ -369,7 +394,7 @@ const Music = (() => {
     for(let i=0;i<n;i++){bed[i]=Math.tanh(bed[i]*1.18)*.88;mel[i]+=(i>r*.22?mel[i-Math.floor(r*.22)]*.12:0)}
     return tracks;
   }
-  return {clock,seconds,parse,lrc,clamp,wav,pack,unpack,demo,demoText,maxBytes,phrase,noteName,example,analyzeVoice,voiceMix,layout,assemble};
+  return {clock,seconds,parse,lrc,clamp,wav,pack,unpack,demo,demoText,maxBytes,phrase,noteName,example,analyzeVoice,voiceMix,layout,assemble,joinMemos};
 })();
 if(typeof module!=='undefined') module.exports=Music;
 // Scegli una finestra continua sulla base dell'attività, senza intonare o trasformare la voce.

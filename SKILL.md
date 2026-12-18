@@ -7,6 +7,12 @@ description: Prepara una prova karaoke locale da una base, un testo e una guida 
 
 Lavora soltanto sui file che l’utente ha scelto per questa prova. Conserva gli originali. Tieni i file personali fuori dal repository. Il progetto contiene copie dell’audio. Non inviarlo a servizi remoti e non attivare il microfono.
 
+## Canto senza base e ascolto esterno
+
+Se nella chat è già disponibile il file scelto dall’utente, ascoltalo direttamente se puoi. In alternativa proponi [La mia voce](https://dgrm.studio/karaoke/#voce) per i memo o la prova a cappella. Per un titolo chiesto dall’utente puoi proporre un link come `https://dgrm.studio/karaoke/#voce?brano=TITOLO&prova=ritmo`. Codifica il titolo con encodeURIComponent. Scegli fra ritmo, vocali e dinamica. Il link prepara soltanto una ricerca esterna, senza avviare ascolto o registrazione. Evita dati privati nel link.
+
+Per una registrazione destinata a Suno invita a fermare l’ascolto esterno e a cantare materiale originale o autorizzato. Quando l’analisi indica `riferimento: true`, `iniziMemo` contiene gli inizi dei diversi memo in secondi. Il riferimento non è sincronizzato con il brano. Descrivi il fraseggio osservabile con esempi e tempi. Non dedurre l’identità di chi canta e non promettere la fedeltà della successiva generazione.
+
 ## Ricevere una presa scelta
 
 Quando l’utente chiede di ascoltare la presa, cerca nella scheda del karaoke lo strumento WebMCP attivo con prefisso `dgrm_presa_condivisa_`. Solo l’utente sceglie quale presa condividere tramite **Voce per ChatGPT**. Se lo strumento manca, non azionare la condivisione per conto dell’utente. Chiedi il clic o il WAV.

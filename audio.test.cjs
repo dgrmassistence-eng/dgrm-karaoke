@@ -50,7 +50,7 @@ function studio(hash=''){
   createMediaStreamSource(){return node()}createScriptProcessor(){return node()}
   async decodeAudioData(){return this.createBuffer(1,12000*70)}
  }
- let c={Music:M,document:dom,window:{addEventListener(){},AudioContext:Context},navigator:{mediaDevices:{async getUserMedia(){stats.mic++;if(stats.denied)throw Error('denied');return{getTracks:()=>[{stop(){stats.stopped++}}],getAudioTracks:()=>[{}]}}}},URL:{createObjectURL(blob){stats.blobs.push(blob);return 'blob:demo'},revokeObjectURL(){}},AbortController,console,Blob,clearTimeout(){},cancelAnimationFrame(){},requestAnimationFrame(){},setTimeout(){}};
+ let c={Music:M,URLSearchParams,document:dom,window:{addEventListener(){},AudioContext:Context},navigator:{mediaDevices:{async getUserMedia(){stats.mic++;if(stats.denied)throw Error('denied');return{getTracks:()=>[{stop(){stats.stopped++}}],getAudioTracks:()=>[{}]}}}},URL:{createObjectURL(blob){stats.blobs.push(blob);return 'blob:demo'},revokeObjectURL(){}},AbortController,console,Blob,clearTimeout(){},cancelAnimationFrame(){},requestAnimationFrame(){},setTimeout(){}};
  c.window.location={hash};c.btoa=btoa;vm.createContext(c);const run=code=>vm.runInContext(code,c);
  run(fs.readFileSync(root+'studio.js','utf8'));return {stats,run,ids,dom}
 }
@@ -296,4 +296,57 @@ test('Il quaderno conserva la posizione. Il silenzio aggiunto al mix non allunga
  ids.book.close();run('add(12.5,9)');ids.listenMix.click();
  suno(ids.compilation.children[0]).click();assert.equal(stats.blobs.at(-1).size,44+17*12000*2);
  assert.equal(stats.mic,0)
+});
+test('I memo restano in ordine e separati dalla base, con una pausa breve. Rifiuta memo vuoti o muti',()=>{
+ const a=new Float32Array(1500).fill(.25),b=new Float32Array(1500).fill(-.25);
+ const {samples,starts}=M.joinMemos([a,b],1000);assert.deepEqual(starts,[0,1.85]);
+ assert.equal(samples.length,3350);assert.equal(samples[100],.25);assert.equal(samples[2000],-.25);
+ assert.equal(samples[1499],0);assert.equal(Math.abs(samples[1850]),0);
+ assert.equal(samples.subarray(1500,1850).some(Boolean),false);assert.equal(a.at(-1),.25);assert.equal(b[0],-.25);
+ assert.equal(M.joinMemos([a],1000).samples,a);assert.throws(()=>M.joinMemos([],1000));
+ assert.throws(()=>M.joinMemos([a,new Float32Array(1500)],1000));
+ assert.throws(()=>M.joinMemos([new Float32Array(900001)],1000))
+});
+test('Memo multipli, condivisione esplicita, nessun accesso al titolo cercato o al brano',async()=>{
+ const {run,ids,stats,dom}=studio();const before=dom.tool;
+ run('const voiceWindow=Music.voiceWindow');run(fs.readFileSync(__dirname+'/quaderno.js','utf8'));
+ run(`audioContext();ctx.decodeAudioData=async()=>{const b=ctx.createBuffer(1,120000);b.getChannelData(0).fill(.19);return b};choose(12,14)`);
+ ids.listenTitle.value='Canzone privata';ids.listenTitle.oninput();
+ await run('useMemos([new Blob(["abc"]),new Blob(["abc"])])');
+ assert.equal(ids.refView.children.length,1);assert.equal(stats.blobs.length,1);
+ assert.equal(stats.blobs[0].size,44+244200*2);
+ assert.equal(run('clips.length'),0);assert.equal(run('from'),12);assert.equal(run('to'),14);
+ assert.equal(ids.list.children.length,0);assert.equal(dom.tool,before);
+ const el=ids.refView.children[0];assert(el.querySelector('.switches').hidden);
+ assert(el.querySelector('.takeFiles').children.some(b=>b.textContent==='Voce per Suno'));
+ await el.querySelector('.agentTake').onclick();const token=dom.tool;
+ const report=await token.execute({azione:'analisi'});
+ assert(report.riferimento);assert.equal(report.durata,20.35);assert(!('bpm' in report));assert.equal(report.scartoMs,null);
+ assert(!JSON.stringify(report).includes('Canzone privata'));
+ assert.equal(stats.mic,0);assert.equal(stats.starts.length,0);
+ el.querySelector('.remove').click();el.querySelector('.remove').click();
+ await assert.rejects(token.execute({azione:'analisi'}))
+});
+test('A cappella registra solo il microfono richiesto, lascia le prese, i tempi e il mixer intatti',async()=>{
+ const {run,ids,stats}=studio();run('choose(5,15);draw(7)');
+ await ids.soloRec.onclick();assert.equal(stats.mic,1);
+ assert.equal(stats.starts.length,0);assert.equal(run('source.at-ctx.currentTime'),3);
+ assert.equal(run('source.length'),120);assert.equal(run('track.tracks'),undefined);
+ let blocked=false;ids.openListening.onclick({preventDefault(){blocked=true}});assert(blocked);
+ run('source.raw.fill(.15,0,180000);ctx.currentTime=source.at+15');
+ ids.soloRec.click();assert.equal(stats.stopped,1);
+ assert.equal(run('position'),7);assert.equal(run('from'),5);assert.equal(run('to'),15);
+ assert.equal(ids.refView.children.length,1);assert.equal(run('clips.length'),0);
+ assert.equal(stats.blobs.length,1);assert.equal(stats.blobs[0].size,44+2*180000);
+ assert.equal(run('saved.size'),1);
+ await ids.soloRec.onclick();ids.soloRec.click();assert.equal(stats.stopped,2);assert.equal(ids.refView.children.length,1)
+});
+test('Dal link dell’assistente si apre solo la proposta. Nessuna chiamata a Spotify e nessun microfono',async()=>{
+ const {run,ids,stats}=studio('#voce?brano=Tutto%20%26%20niente&prova=vocali');
+ await Promise.resolve();
+ assert.equal(ids.listenTitle.value,'Tutto & niente');assert.equal(ids.openListening.href,'https://open.spotify.com/search/Tutto%20%26%20niente');
+ assert(ids.inspiration.open);assert.equal(ids.sustain['aria-pressed'],'true');
+ assert.equal(run("listeningURL('https://open.spotify.com/intl-it/track/0123456789ABCDEFGHIJKL?si=abc')"),'https://open.spotify.com/track/0123456789ABCDEFGHIJKL');
+ assert.equal(run("listeningURL('https://altro.example/track/0123456789ABCDEFGHIJKL')"),'');
+ assert.equal(stats.mic,0);assert.equal(stats.starts.length,0);assert.equal(stats.blobs.length,0)
 });

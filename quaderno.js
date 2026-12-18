@@ -51,7 +51,11 @@ window.DgrmBook=(()=>{
    const row=document.createElement('div'),a=document.createElement('a'),address=url(f.data);
    visible.push(address);a.href=address;a.textContent=f.name;a.download=f.name;row.append(a);
    if(/\.(wav|mp3|m4a|ogg|flac|webm)$/i.test(f.name)){
-    const player=document.createElement('audio');player.controls=true;player.preload='none';player.src=address;row.append(player)
+    const player=document.createElement('audio');player.controls=true;player.preload='none';player.src=address;row.append(player);
+    row.append(button('Usa come riferimento',()=>{
+     if(source?.rec||busy||staging)return;
+     $('book').close();useMemos([f.data],true)
+    }))
    }
    if(Number.isFinite(f.takeStart)){
     row.append(button('Usa nel brano · '+clock(f.takeStart,true),()=>{

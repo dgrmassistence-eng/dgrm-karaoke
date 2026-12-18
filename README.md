@@ -19,6 +19,16 @@ In **Testo → Modifica** puoi indicare la tonalità e i tempi delle singole par
 
 In **Quaderno** puoi scegliere **Riapri questo brano all’avvio** per uno dei progetti salvati. Il browser conserva localmente il riferimento al brano. Per salvare un nuovo intervallo o i volumi premi **Aggiorna**. Togli la spunta per tornare alla demo all’avvio. La riapertura non avvia né il suono né il microfono. Evitala su un browser condiviso.
 
+## Usa il canto che hai già
+
+In [Prese → La mia voce](https://dgrm.studio/karaoke/#voce) scegli **Usa memo vocali**. Puoi unire fino a 8 file, 120 MB e 15 minuti complessivi, con una pausa di 350 ms tra memo. Il riferimento rimane indipendente dalla selezione, dalla guida e dalla base del brano aperto. I file vengono convertiti in mono. La pagina non separa il canto da eventuale musica già presente. Per tornare a un allegato audio usa **Quaderno → Usa come riferimento**.
+
+Per un nuovo riferimento, **Registra a cappella** parte con tre secondi di preparazione visiva. Registra il solo microfono per un massimo di 2 minuti, poi si ferma. Usa cuffie, ferma altre riproduzioni e resta nella pagina. Riascolta prima di condividere. Usa solo canto tuo e materiale originale o autorizzato. Salva il WAV o scegli **Nel quaderno** e conserva il progetto su questo dispositivo.
+
+In **Parti da un ascolto su Spotify** inserisci un titolo o un collegamento al brano. Il link apre Spotify separatamente solo al clic. Il titolo rimane fuori dal progetto e dai dati trasmessi all’assistente. Lo studio non si collega al tuo account Spotify, non importa o sincronizza musica e testi e non controlla il lettore. Terminato l’ascolto, interrompi la musica. Scegli ritmo, vocali o dinamica ed esegui una frase con parole e melodia originali. Vedi la [policy di Spotify](https://developer.spotify.com/policy) e le [condizioni di Suno](https://suno.com/terms).
+
+Se hai già allegato il canto a una chat che supporta l’audio, puoi chiedere all’assistente di usare quel file. La pagina non legge la chat. Con **Voce per ChatGPT** autorizzi l’intero riferimento visualizzato, inclusi tutti i memo che hai scelto di unire. L’analisi contiene gli inizi dei memo, senza il nome dei file o il titolo cercato. Nella sezione delle stime puoi copiare una richiesta per il tuo assistente.
+
 ## Dopo la registrazione
 
 Lo studio prepara un mix stereo con la base e la tua voce. Applica un filtro sui bassi, regola il livello, attenua la base mentre canti e limita i picchi. Mantiene intonazione, pause e attacchi. **Con la base** e **Solo voce** cambiano l’ascolto. **Voce WAV** conserva la traccia mono originale. Il mix copre la durata della presa, senza la guida.

@@ -95,7 +95,23 @@
     <div id="lines"></div>
    </section>
    <section class="panel" id="takes" hidden>
-    <h2>Le tue registrazioni</h2><p id="aboutTakes">Registra per ottenere un mix e un’analisi. Dopo il riascolto scegli Voce per ChatGPT.</p>
+    <h2>Le tue registrazioni</h2><p id="aboutTakes">Registra sul brano oppure usa un memo che hai già.</p>
+    <section id="references" aria-labelledby="refTitle">
+     <h3 id="refTitle">La mia voce</h3>
+     <p>Usa i tuoi memo o canta da solo fino a 2 minuti. Scegli materiale tuo o autorizzato.</p>
+     <div class="row tools"><label class="filebtn">Usa memo vocali<input id="memoFiles" type="file" multiple accept="audio/*,.wav,.mp3,.m4a,.webm" aria-label="Usa memo vocali"></label>
+     <button id="soloRec" class="primary"><svg aria-hidden="true"><use href="#i-mic"/></svg><span id="soloText">Registra a cappella</span></button></div>
+     <details id="inspiration"><summary>Parti da un ascolto su Spotify</summary>
+      <label for="listenTitle">Titolo, artista o link del brano</label>
+      <input id="listenTitle" type="text" autocomplete="off" maxlength="160" placeholder="Titolo e artista">
+      <a id="openListening" class="download" href="https://open.spotify.com/search" target="_blank" rel="noopener noreferrer">Cerca su Spotify</a>
+      <p>Ascolta su Spotify, poi ferma la musica. Scegli un dettaglio della tua interpretazione e riprovalo con parole e melodia tue.</p>
+      <div class="row tools" role="group" aria-label="Scegli un esercizio"><button id="attack" aria-pressed="true">Ritmo</button><button id="sustain" aria-pressed="false">Vocali</button><button id="soft" aria-pressed="false">Dinamica</button></div>
+      <p id="exercise" role="status">Di’ una frase tua quasi parlando, poi cantala staccando le prime tre parole. Ripeti per almeno 15 secondi.</p>
+     </details>
+     <small id="refInfo" role="status">Solo sul dispositivo. Scegli tu se condividere.</small>
+     <div id="refView"></div>
+    </section>
     <section id="fullSong" hidden aria-labelledby="wholeTitle">
      <h3 id="wholeTitle">Il tuo brano intero</h3>
      <p id="coverage" role="status"></p>
@@ -116,6 +132,7 @@
 <dialog id="coach" aria-labelledby="coachTitle">
  <div class="row apart"><span class="coachBrand"><svg aria-hidden="true"><use href="#i-talk"/></svg>Prova con ChatGPT</span><button class="square close" aria-label="Chiudi"><svg><use href="#i-close"/></svg></button></div>
  <h2 id="coachTitle">Cosa vuoi fare?</h2>
+ <button class="small" id="ownMemo">Usa un memo o canta a cappella</button>
  <div class="goals" role="group" aria-label="Scegli una prova">
   <button id="natural" aria-pressed="true"><svg aria-hidden="true"><use href="#i-mic"/></svg>La mia voce</button>
   <button id="timing" aria-pressed="false"><svg aria-hidden="true"><use href="#i-wave"/></svg>A tempo</button>
@@ -192,6 +209,8 @@
  <h3>4. Conserva la prova</h3><p>Scarica i WAV prima di chiudere. Il progetto .dgrm conserva base, eventuale guida, impostazioni e versi sul tuo dispositivo. Scarica le registrazioni separatamente. Il Quaderno salva nel browser solo i progetti che scegli di conservare su questo dispositivo. Il file .dgrm non comprende appunti, chat e allegati del Quaderno.</p>
  <h3>5. Riascolta il brano intero</h3><p>Da <b>Mixer</b> scegli <b>Ascolta tutto</b> per seguire il testo dall’inizio. Registra una volta tutto il brano. Per rifare un passaggio imposta Da e A, premi Applica e registralo di nuovo. In <b>Prese</b> scegli le prove con <b>Usa nel brano</b>, poi <b>Ascolta il mix intero</b>. Per conservare la voce con il suo punto di partenza usa <b>Nel quaderno</b> e salva il quaderno in questo browser.</p>
  <h3>6. Condividi una presa</h3><p>In <b>Prese</b> confronta base e voce sola. <b>Voce per ChatGPT</b> permette agli agenti compatibili collegati a questa pagina di leggere per dieci minuti solo il WAV della voce scelta e le relative misure. Scrivi «ascolta» nella chat. Revoca l’accesso quando vuoi. I dati già letti restano all’assistente. In altri browser usa il menu di condivisione o allega il WAV. La pagina non avvia chat né invia file a Suno.</p>
+ <h3>7. Parti da un memo</h3><p>Hai già una registrazione in chat? Chiedi all’assistente di usare quella già allegata. Per riascoltarla qui, salvala sul dispositivo e scegli <b>Prese → Usa memo vocali</b>. Puoi anche scegliere <b>Usa come riferimento</b> nel Quaderno. Usa solo il tuo canto. I memo scelti insieme diventano un unico riferimento. Riascolta tutto prima di condividerlo. Se vuoi cantare sulla base usa <b>Registra</b> o <b>Importa voce</b>.</p>
+ <h3>8. Canta a cappella</h3><p>Puoi cercare un brano in una scheda Spotify separata. Lo studio non legge il tuo account né importa l’audio o il testo. Ferma la musica e premi <b>Registra a cappella</b>. Segui il conto alla rovescia sullo schermo. Per un riferimento da usare su Suno canta parole e melodia tue o autorizzate. Il microfono può captare qualunque suono nella stanza.</p>
  <h3>Con un assistente IA</h3><p>Chiedigli di preparare un LRC con righe come <code>[00:04.00]Parto da qui</code>. Puoi importarlo senza inviargli la canzone. Gli assistenti compatibili possono impostare il tratto di prova nella pagina. Solo tu avvii la registrazione.</p>
 </dialog>
 </body></html>

@@ -6,7 +6,7 @@ const panels=Array.from(document.querySelectorAll('#tabs button')),presets=Array
 const saved=new Set(),downloads=new Set();
 let ctx,track,source=null,position=0,from=0,to=36,repeat=false,staging=null;
 let number=0,focused=-1,editing=false,file=null,busy=false,resumeSeek=false;
-let clips=[],whole=null;
+let clips=[],whole=null,referenceCount=0;
 const demo=()=>({title:'Fuori orario',demo:true,keyName:'Re maggiore',duration:36,bpm:120,base:75,lead:52,...parse(Music.demoText,36)});
 const tell=message=>{$('status').textContent=message};
 const quiet=()=>document.querySelectorAll('audio').forEach(player=>player.pause());
@@ -41,7 +41,10 @@ function syncControls(){
  $('recText').textContent=rec?(waiting?'Annulla':'Stop'):'Registra';
  $('level').hidden=!rec||waiting;
  $('rec').disabled=!!staging||busy;
- $('voiceImport').disabled=$('hearDemo').disabled=rec||!!staging||busy;
+ $('voiceImport').disabled=$('hearDemo').disabled=$('memoFiles').disabled=rec||!!staging||busy;
+ $('soloRec').disabled=!!staging||busy||rec&&!source.solo;
+ $('soloText').textContent=source?.solo?'Annulla':'Registra a cappella';
+ $('openListening').setAttribute('aria-disabled',String(rec||!!staging||busy));
  const canHear=track.demo||!!track.tracks?.[1],part=Music.example(track.cues,from,to);
  $('example').hidden=!canHear||!part||(!track.demo&&part.first>=track.tracks[1].duration);
  $('example').disabled=rec||!!staging||busy;
@@ -341,7 +344,7 @@ function voiceCard(el,blob,report,info,filename){
  const details=el.querySelector('.voiceData'),summary=el.querySelector('.takeSummary');
  const pitch=report.zona?'Zona vocale '+report.zona.join(' – '):'Estensione incerta';
  const lag=report.scartoMs;
- const rhythm=lag==null?'Ritmo non confrontabile':Math.abs(lag)<40?'Ritmo vicino alla guida':Math.abs(lag)+' ms circa '+(lag<0?'in anticipo':'in ritardo')+' sulla guida';
+ const rhythm=info.riferimento?'Voce senza guida':lag==null?'Ritmo non confrontabile':Math.abs(lag)<40?'Ritmo vicino alla guida':Math.abs(lag)+' ms circa '+(lag<0?'in anticipo':'in ritardo')+' sulla guida';
  const rows=[pitch,report.notaCentrale?'Nota centrale '+report.notaCentrale:'',rhythm,'Picco '+report.piccoDb+' dBFS',
    report.centroSpettraleHz?'Centro spettrale '+report.centroSpettraleHz+' Hz (80–5000 Hz)':''];
  summary.textContent=(report.notaCentrale?'Nota centrale '+report.notaCentrale+' · ':'')+'Picco '+report.piccoDb+' dBFS';
@@ -365,7 +368,8 @@ function voiceCard(el,blob,report,info,filename){
    file?'Scegli ChatGPT o il tuo agente nel menu di condivisione.':'Qui il pulsante scarica la voce da allegare alla chat.';
  const copy=el.querySelector('.copyVoice');
  copy.onclick=async()=>{
-  const text='Aiutami a migliorare questa presa mantenendo timbro e fraseggio. '+info.bpm+' BPM · '+info.durata+' s. Stime locali. '+details.textContent+'. '+report.consiglio;
+  const prompt=info.riferimento?'Ascolta il mio canto se hai accesso al WAV. Indica dove si sentono meglio attacchi, vocali e dinamica. Suggerisci un esercizio originale e una direzione vocale per Suno che conservi il mio fraseggio. Distingui le stime dall’ascolto. ':'Aiutami a migliorare questa presa mantenendo timbro e fraseggio. '+info.bpm+' BPM · ';
+  const text=prompt+info.durata+' s. Stime locali. '+details.textContent+'. '+report.consiglio;
   try{await navigator.clipboard.writeText(text);copy.textContent='Copiato';setTimeout(()=>copy.textContent='Copia analisi',2500)}
   catch{const box=el.querySelector('.copyFallback');box.value=text;box.hidden=false;box.focus();box.select()}
  }
@@ -410,8 +414,12 @@ $('listenMix').onclick=()=>{
 function createTake(s,t){
  const rate=ctx.sampleRate,n=Math.min(s.raw.length,Math.round(t*rate));
  const dry=s.composite?s.raw:s.raw.slice(0,n);let peak=0;for(let i=0;i<n;i++)peak=Math.max(peak,Math.abs(dry[i]));
- if(!n||peak<.00005){tell('Non sento il microfono. Controlla la sorgente audio e riprova.');return}
- const id=s.composite?'intero':++number,name=nameOf(s.title)+'-'+id;
+ if(!n||peak<.00005){
+  tell('Non sento il microfono. Controlla la sorgente audio e riprova.');
+  if(s.solo)$('refInfo').textContent=$('status').textContent;
+  return
+ }
+ const id=s.reference?'memo-'+(++referenceCount):s.composite?'intero':++number,name=nameOf(s.title)+'-'+id;
  const el=document.createElement('article');el.className='take';
  el.innerHTML=`<h3></h3><small class="takeSpan"></small>
  <label class="check useTake" hidden><input type="checkbox" class="composeCheck"> Usa nel brano</label>
@@ -424,15 +432,16 @@ function createTake(s,t){
  <button class="small copyVoice">Copia analisi</button><textarea hidden readonly class="copyFallback" aria-label="Analisi da copiare"></textarea></details>
  <p class="voiceTip"></p>
  <div class="row takeFiles"><a class="download dryFile">Voce WAV</a><a class="download mixFile">Mix WAV</a><button class="small nativeTake" hidden>Condividi WAV</button><button class="quiet small remove">Rimuovi</button></div>`;
- el.querySelector('h3').textContent=s.composite?'Mix intero · '+s.title:(s.imported?'Voce importata ':s.demoTake?'Esempio ':'Presa ')+id+' · '+s.title;
- el.querySelector('.takeSpan').textContent=clock(s.start,true)+' – '+clock(s.start+t,true)+(s.demoTake?' · Melodia sintetica':'');
+ el.querySelector('h3').textContent=s.reference?'Riferimento '+referenceCount+' · '+clock(t,true):s.composite?'Mix intero · '+s.title:(s.imported?'Voce importata ':s.demoTake?'Esempio ':'Presa ')+id+' · '+s.title;
+ el.querySelector('.takeSpan').textContent=s.reference?(s.starts?.length>1?'Inizi dei memo · '+s.starts.map(v=>clock(v,true)).join(' · '):s.imported?'Memo importato':'Canto a cappella'):clock(s.start,true)+' – '+clock(s.start+t,true)+(s.demoTake?' · Melodia sintetica':'');
  const raw=wav(dry,rate),voice=url(raw),a=el.querySelector('.dryFile');
  a.href=voice;a.download=name+'-voce.wav';
  if(!s.imported&&!s.demoTake&&!s.composite)saved.add(id);
  a.onclick=()=>saved.delete(id);
  const report=Music.analyzeVoice(dry,rate,s.guide,s.start);
+ if(s.reference&&report.consiglio.startsWith('Confronta il mix'))report.consiglio='Ascolta il riferimento. Condividi solo materiale tuo o autorizzato.';
  let mixURL;
- try{mixURL=url(Music.voiceMix(dry,rate,s.back,s.start,s.volume,report))}catch{mixURL=null}
+ if(!s.reference)try{mixURL=url(Music.voiceMix(dry,rate,s.back,s.start,s.volume,report))}catch{mixURL=null}
  const mixLink=el.querySelector('.mixFile');
  mixLink.hidden=!mixURL;mixLink.href=mixURL||'';mixLink.download=name+'-mix.wav';
  const audio=el.querySelector('audio'),mixButton=el.querySelector('.blend'),dryButton=el.querySelector('.dry');
@@ -448,8 +457,9 @@ function createTake(s,t){
  audio.src=mixURL||voice;
  if(!mixURL){mixButton.setAttribute('aria-pressed','false');dryButton.setAttribute('aria-pressed','true')}
  mixButton.onclick=()=>switchTo(true);dryButton.onclick=()=>switchTo(false);
- voiceCard(el,raw,report,{...report,bpm:s.demoTake?120:Number(track.bpm),inizio:s.start,campionamento:rate,esempio:!!s.demoTake},a.download);
- if(!s.demoTake)window.DgrmBook?.take(el,dry,rate,name,s.start,s.fromBook,s.ranges);
+ const metadata=s.reference?{riferimento:true,iniziMemo:s.starts||[0]}:{bpm:s.demoTake?120:Number(track.bpm),inizio:s.start};
+ voiceCard(el,raw,report,{...report,...metadata,campionamento:rate,esempio:!!s.demoTake},a.download);
+ if(!s.demoTake)window.DgrmBook?.take(el,dry,rate,name,s.reference?undefined:s.start,s.fromBook,s.ranges);
  const discard=()=>{
   if(activeTake?.owner===el)revokeTake();
   el.querySelectorAll('audio').forEach(p=>p.pause());release(voice);release(mixURL);
@@ -462,7 +472,10 @@ function createTake(s,t){
   $('compilation').append(el);
   return {el,mixURL,discard}
  }
- if(!s.demoTake){
+ if(s.reference){
+  el.querySelector('.switches').hidden=true;
+  el.querySelector('.copyVoice').textContent='Copia richiesta per ChatGPT';
+ }else if(!s.demoTake){
   const box=el.querySelector('.composeCheck');
   el.querySelector('.useTake').hidden=false;
   box.checked=true;box.onchange=updateWhole;
@@ -472,9 +485,17 @@ function createTake(s,t){
  remove.onclick=()=>{
   if(remove.textContent!=='Conferma'){remove.textContent='Conferma';setTimeout(()=>{remove.textContent='Rimuovi'},4500);return}
   if(clips.some(c=>c.el===el)){clips=clips.filter(c=>c.el!==el);updateWhole()}
-  discard();$('count').textContent=String($('list').childElementCount);
+  discard();
+  if(s.reference){$('refInfo').textContent='Riferimento rimosso dalla sessione.';return}
+  $('count').textContent=String($('list').childElementCount);
   if(!$('list').childElementCount)$('aboutTakes').textContent='Nessuna registrazione in questa sessione.'
  };
+ if(s.reference){
+  $('refView').prepend(el);show('takes');
+  $('refInfo').textContent='Riascolta la voce. Il brano e le prese restano separati.';
+  tell('Riferimento pronto. Per conservarlo scegli Voce WAV o Nel quaderno.');
+  el.scrollIntoView?.({block:'nearest',behavior:'smooth'});return
+ }
  $('list').prepend(el);$('list').scrollTop=0;$('count').textContent=String($('list').childElementCount);
  $('aboutTakes').textContent='Riascolta e scegli cosa condividere. Salva le prese prima di uscire.';
  show('takes');tell(!mixURL?'Mix non disponibile. Salva la voce WAV.':s.demoTake?'Esempio strumentale. Il microfono è spento.':'Mix pronto. Puoi passare alla voce sola mentre ascolti.');$('takes').scrollIntoView?.({block:'nearest',behavior:'smooth'})
@@ -485,7 +506,8 @@ function stop(reason='stop'){
  for(const n of s.nodes){try{n.stop?.()}catch{}try{n.disconnect()}catch{}}
  const t=s.at===undefined?0:reason==='end'?s.length:clamp(ctx.currentTime-s.at,0,s.length);
  if(reason==='end'&&staging){staging=null;renderLines();tell('Mancava qualche verso. Riprova da Segna a tempo.')}
- draw(reason==='end'||s.rec?from:s.start+t);syncControls();
+ draw(s.solo?s.previous:reason==='end'||s.rec?from:s.start+t);syncControls();
+ if(s.solo)$('refInfo').textContent='Microfono spento. Premi Registra a cappella per riprovare.';
  if(reason==='abort')return;
  if(s.rec){
    if(s.raw&&t>.35)createTake(s,t);else tell('Prova interrotta. Premi Registra quando sei pronto.')
@@ -516,23 +538,44 @@ function countIn(s,beat){
   o.connect(g);g.connect(ctx.destination);o.start(begin);o.stop(begin+.09)
  }
 }
-async function play(rec,lesson=false){
+async function play(rec,lesson=false,solo=false){
+ if(solo&&(!rec||lesson))return;
  if(source||busy||rec&&staging)return;
  if(rec)revokeTake('Nuova registrazione. Accesso revocato.');
  const part=lesson&&!rec&&!staging?Music.example(track.cues,from,to):null;
  if(lesson&&!part)return;
  quiet();const start=part?part.first:rec||position>=to-.025?from:position;
  const s=source={rec,lesson,start,length:to-start,sync:!!staging,gain:{},nodes:[],title:track.title,volume:track.base/100};
+ if(solo)Object.assign(s,{solo:true,reference:true,previous:position,start:0,length:120,title:'Voce'});
  syncControls();tell(rec?'Autorizza il microfono per registrare.':'Preparo la musica…');
  try{
   await audioContext().resume();if(source!==s)return;
-  if(!track.tracks){track.tracks=Music.demo(ctx);waveform()}
-  s.back=track.tracks[0];s.guide=track.tracks[1];
+  if(!solo){
+   if(!track.tracks){track.tracks=Music.demo(ctx);waveform()}
+   s.back=track.tracks[0];s.guide=track.tracks[1];
+  }
   if(rec){
    if(!navigator.mediaDevices?.getUserMedia||!ctx.createScriptProcessor)throw Error('mic');
    s.stream=await navigator.mediaDevices.getUserMedia({video:false,audio:{echoCancellation:false,autoGainControl:false,noiseSuppression:false,channelCount:1}});
    if(source!==s){stopMic(s.stream);return}
    setupMic(s)
+  }
+  if(solo){
+   s.at=ctx.currentTime+3;syncControls();
+   let last='';
+   const pulse=()=>{
+    if(source!==s)return;
+    const time=ctx.currentTime-s.at;
+    if(time>=s.length+.29){stop('end');return}
+    const label=time<0?'Entra tra '+Math.ceil(-time)+' s':'Stop · '+clock(Math.min(s.length,time))+' / 2:00';
+    if(last!==label){
+     last=label;$('soloText').textContent=label;
+     $('refInfo').textContent=time<0?'Preparati in silenzio. Solo microfono.':time<15?'Canta liberamente. Per Voices servono almeno 15 secondi.':'Premi Stop quando vuoi finire.';
+     tell('A cappella · '+label)
+    }
+    s.animation=requestAnimationFrame(pulse)
+   };
+   s.timer=setTimeout(()=>{if(source===s)stop('end')},(s.length+3.68)*1000);pulse();return
   }
   const beat=60/track.bpm,pre=part||rec&&$('ticks').checked?4*beat:0;
   const firstAt=ctx.currentTime+.12,exampleLength=part?Math.min(part.until,track.tracks[1]?.duration||0)-start:0;
@@ -572,12 +615,19 @@ async function play(rec,lesson=false){
  }catch(err){
   if(source!==s)return;
   if(staging){staging=null;renderLines()}
-  stop('abort');tell(rec?'Microfono non disponibile. Apri la pagina in Safari o Chrome, consenti il microfono e riprova.':'Non riesco ad avviare l’audio. Riprova nel browser aggiornato.')
+  stop('abort');tell(rec?'Microfono non disponibile. Apri la pagina in Safari o Chrome, consenti il microfono e riprova.':'Non riesco ad avviare l’audio. Riprova nel browser aggiornato.');
+  if(solo)$('refInfo').textContent=$('status').textContent
  }
 }
 $('example').onclick=()=>{const was=source?.lesson;if(source?.rec||busy||staging)return;stop('pause');if(was){draw(from);syncControls();tell('Prova interrotta.')}else play(false,true)};
 $('play').onclick=()=>source?stop('pause'):play(false);
 $('rec').onclick=()=>{if(source?.rec)stop();else{stop('pause');play(true)}};
+$('soloRec').onclick=()=>{
+ if(source?.solo){stop();return}
+ if(source?.rec||busy||staging)return;
+ stop('pause');$('refInfo').textContent='Attendo il microfono. Ferma eventuale musica esterna.';
+ return play(true,false,true)
+};
 document.addEventListener('play',e=>{
  if(e.target.tagName!=='AUDIO')return;
  if(source?.rec||staging){e.target.pause();return}
@@ -632,6 +682,10 @@ mount(demo());
   stop('pause');quiet();customDraft='';selectGoal('natural');modal.showModal()
  }
  $('ask').onclick=openCoach;
+ $('ownMemo').onclick=()=>{
+  if(source||busy||staging)return;
+  modal.close();show('takes');$('references').scrollIntoView?.({block:'nearest'});$('memoFiles').focus()
+ };
  for(const id of Object.keys(goals))$(id).onclick=()=>selectGoal(id);
  $('speakOwn').onclick=()=>{
   plan=null;field.value=customDraft;render();field.focus();field.select()
@@ -667,11 +721,25 @@ mount(demo());
     'Prova pronta. Premi Registra e segui i quattro battiti prima di cantare.');
   $('rec').focus()
  };
- function openFromLink(){if(!source&&window.location?.hash==='#chatgpt')openCoach()}
+ function openFromLink(){
+  if(source||busy||staging)return;
+  const hash=window.location?.hash||'';
+  if(hash==='#chatgpt'){openCoach();return}
+  if(!/^#voce(?:\?|$)/.test(hash)||document.querySelector('dialog[open]'))return;
+  const fields=new URLSearchParams(hash.slice(6)),term=(fields.get('brano')||'').trim().slice(0,160);
+  show('takes');
+  if(term&&listeningURL(term)){
+   $('listenTitle').value=term;$('listenTitle').oninput();$('inspiration').open=true
+  }
+  const id={ritmo:'attack',vocali:'sustain',dinamica:'soft'}[fields.get('prova')];
+  if(typeof id==='string'){$('inspiration').open=true;$(id).click()}
+  $('references').scrollIntoView?.({block:'nearest'})
+ }
  window.addEventListener('hashchange',openFromLink);
  if(document.readyState==='loading'||document.readyState==='interactive'){
   document.addEventListener('DOMContentLoaded',()=>Promise.resolve(window.DgrmBook?.ready).then(openFromLink),{once:true})
- }else openFromLink()
+ }else if(window.location?.hash?.startsWith('#voce'))Promise.resolve().then(openFromLink);
+ else openFromLink()
 })();
 
 // Lo strumento di preparazione è separato dalla condivisione temporanea di una presa.
@@ -697,6 +765,61 @@ function register(){
 }
 window.addEventListener('pagehide',()=>{toolsLife?.abort();toolsLife=null});window.addEventListener('pageshow',register);register();
 
+// Solo un link esterno. Il titolo non entra nel progetto, nelle analisi o nei dati per gli agenti.
+function listeningURL(text){
+ const term=text.trim();
+ if(!term)return 'https://open.spotify.com/search';
+ const match=/^https:\/\/open\.spotify\.com\/(?:intl-[a-z]{2}\/)?track\/([a-zA-Z0-9]{22})\/?(?:[?#].*)?$/.exec(term);
+ if(match)return 'https://open.spotify.com/track/'+match[1];
+ if(/^[a-z][a-z\d+.-]*:|^\/\//i.test(term))return '';
+ return 'https://open.spotify.com/search/'+encodeURIComponent(term)
+}
+$('listenTitle').oninput=()=>{
+ const a=$('openListening'),dest=listeningURL($('listenTitle').value);
+ if(dest)a.href=dest;else a.removeAttribute('href');
+ a.textContent=!dest?'Usa un titolo o un link Spotify valido':dest.includes('/track/')?'Apri brano su Spotify':'Cerca su Spotify'
+};
+$('openListening').onclick=e=>{
+ if(source?.rec||busy||staging||!listeningURL($('listenTitle').value)){e.preventDefault();return}
+ stop('pause');quiet()
+};
+const practices={
+ attack:$('exercise').textContent,
+ sustain:'Canta una frase tua con una melodia nuova. Allunga una vocale e lascia cadere la parola finale verso il parlato. Ripeti tre volte.',
+ soft:'Canta una frase tua piano. Ripetila con più energia, poi torna al volume iniziale senza forzare.'
+};
+for(const id of Object.keys(practices))$(id).onclick=()=>{
+ $('exercise').textContent=practices[id];
+ for(const key of Object.keys(practices))$(key).setAttribute('aria-pressed',String(key===id))
+};
+function mono(input,count=input.length){
+ const raw=input.getChannelData(0).slice(0,count);
+ if(input.numberOfChannels>1){
+  const right=input.getChannelData(1);
+  for(let i=0;i<raw.length;i++)raw[i]=(raw[i]+right[i])*.5
+ }
+ return raw
+}
+async function useMemos(files,fromBook=false){
+ if(source?.rec||busy||staging||!files.length)return;
+ stop('pause');quiet();busy=true;syncControls();show('takes');
+ try{
+  if(files.length>8||files.reduce((sum,f)=>sum+f.size,0)>Music.maxBytes)throw Error('Scegli al massimo 8 memo e 120 MB in totale.');
+  const parts=[],rate=audioContext().sampleRate;
+  let length=0;
+  for(const file of files){
+   $('refInfo').textContent='Preparo il memo '+(parts.length+1)+' di '+files.length+'…';
+   const input=await decode(file);
+   length+=input.duration+(parts.length ? .35 : 0);
+   if(length>900)throw Error('Scegli fino a 15 minuti di memo complessivi.');
+   parts.push(mono(input))
+  }
+  const {samples,starts}=Music.joinMemos(parts,rate);
+  createTake({reference:true,imported:true,fromBook,raw:samples,starts,title:'Voce',start:0},samples.length/rate)
+ }catch(err){$('refInfo').textContent=err.message||'Riprova con un memo WAV.'}
+ finally{busy=false;syncControls()}
+}
+$('memoFiles').onchange=e=>{const files=Array.from(e.target.files);e.target.value='';return useMemos(files)};
 // Importazione locale di un canto già registrato. La demo non utilizza il brano dell’utente.
 async function useExistingVoice(file,storedStart){
  if(source?.rec||busy||staging)return;
@@ -715,11 +838,7 @@ async function useExistingVoice(file,storedStart){
   if(start<0||start>=track.duration)throw Error('Punto di partenza fuori dal brano.');
   const duration=Math.min(input.duration,(fromBook?track.duration:to)-start);
   if(duration<.35)throw Error('Scegli una parte di almeno mezzo secondo.');
-  const raw=input.getChannelData(0).slice(0,Math.round(duration*rate));
-  if(input.numberOfChannels>1){
-   const right=input.getChannelData(1);
-   for(let i=0;i<raw.length;i++)raw[i]=(raw[i]+right[i])*.5
-  }
+  const raw=mono(input,Math.round(duration*rate));
   createTake({raw,start,back:track.tracks[0],guide:track.tracks[1],title:track.title,volume:track.base/100,imported:true,fromBook},duration);
   if(input.duration>duration+.02)tell('Ho usato i primi '+clock(duration,true)+' della voce. Il file originale resta intatto.')
  }catch(err){tell(err.message||'Audio non disponibile. Riprova con un WAV.')}
