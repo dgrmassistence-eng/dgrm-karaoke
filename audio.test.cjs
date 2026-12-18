@@ -94,7 +94,7 @@ test('La scorciatoia ChatGPT propone solo parametri musicali e non attiva la voc
   assert.equal(url.origin,'https://chatgpt.com');
   assert.equal(url.searchParams.get('q'),ids.request.value);
   assert.match(ids.request.value,/0:07.*0:25.*110 BPM/);
-  assert.match(ids.request.value,new RegExp('guida al '+level+'%'));
+  assert.match(ids.request.value,level?new RegExp('guida al '+level+'%'):/guida spenta/);
   assert.doesNotMatch(ids.request.value,/riservato/);
   assert.equal(run('track.lead'),52)
  }

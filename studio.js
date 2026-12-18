@@ -353,9 +353,9 @@ mount(demo());
 (()=>{
  const modal=$('coach'),field=$('request'),link=$('chatGo'),home='https://chatgpt.com/';
  const goals={
-  natural:{level:20,text:'Voglio cantare questa parte con la mia voce. Dammi un esercizio breve per passare dal parlato al canto senza imitare la guida.'},
-  timing:{level:55,text:'Voglio entrare a tempo. Guidami con quattro battiti di preparazione e un esercizio di ritmo da fare sulla base.'},
-  suno:{level:0,text:'Voglio registrare la mia voce per Suno. Aiutami a fare una presa naturale in cuffia e a controllare il WAV della sola voce prima di caricarlo.'}
+  natural:{level:20,text:'Voglio cantare con la mia voce. Come passo dal parlato al canto senza imitare la guida?'},
+  timing:{level:55,text:'Voglio entrare a tempo. Dammi un esercizio sulla base con quattro battiti di preparazione.'},
+  suno:{level:0,text:'Voglio usare la mia voce in Suno. Come registro in cuffia e controllo il WAV della sola voce?'}
  };
  let plan,customDraft='';
  const message=text=>$('coachMessage').textContent=text;
@@ -378,10 +378,10 @@ mount(demo());
   const span=id==='suno'?Math.min(track.duration,clamp(to-from,15,60)):to-from;
   const start=Math.min(from,track.duration-span),end=Math.min(track.duration,start+span);
   const range=clock(start,true)+' – '+clock(end,true);
-  const guide=hasGuide?'guida al '+goal.level+'%':'senza guida separata';
-  const context='Provo in DGRM Karaoke da '+clock(start,true)+' a '+clock(end,true)+' ('+Number(track.bpm)+' BPM, '+guide+').';
+  const guide=!hasGuide?'senza guida separata':goal.level===0?'guida spenta':'guida al '+goal.level+'%';
+  const context='DGRM Karaoke · '+range+' · '+Number(track.bpm)+' BPM · '+guide;
   const short=id==='suno'&&span<15;
-  plan={id,start,end,level:goal.level,text:goal.text+' '+context+(short?' La base dura meno di 15 secondi.':'')};
+  plan={id,start,end,level:goal.level,text:goal.text+'\n'+context+(short?'\nLa base dura meno di 15 secondi.':'')};
   field.value=plan.text;
   $('planInfo').textContent=short?'Per Voce per Suno serve una base di almeno 15 secondi.':range+' · '+guide+' · 4 battiti';
   $('prepareHere').disabled=short;
@@ -427,7 +427,8 @@ mount(demo());
     'Prova pronta. Premi Registra e segui i quattro battiti prima di cantare.');
   $('rec').focus()
  };
- if(window.location?.hash==='#chatgpt')openCoach()
+ function openFromLink(){if(!source&&window.location?.hash==='#chatgpt')openCoach()}
+ window.addEventListener('hashchange',openFromLink);openFromLink()
 })();
 
 // Gli assistenti possono solo preparare un intervallo visibile. Nessun accesso ai file o al microfono.
