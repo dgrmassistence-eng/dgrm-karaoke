@@ -7,6 +7,16 @@ const saved=new Set(),downloads=new Set();
 let ctx,track,source=null,position=0,from=0,to=36,repeat=false,staging=null;
 let number=0,focused=-1,editing=false,file=null,busy=false,resumeSeek=false;
 let clips=[],whole=null,referenceCount=0;
+let expanded=false,liveEntries=[],bookEntries=[],comparePool=[],sides={},activeSide='A',round=0;
+function expand(on){
+ expanded=on;document.body.classList.toggle('focusMode',on);
+ $('focusMode').setAttribute('aria-pressed',String(on));
+ $('focusLabel').textContent=on?'Riduci':'Espandi';
+ $('focusMode').title=on?'Riduci il testo':'Espandi il testo';
+ $('focusMode').setAttribute('aria-label',$('focusMode').title)
+}
+$('focusMode').onclick=()=>expand(!expanded);
+document.addEventListener('keydown',e=>{if(expanded&&e.key==='Escape')expand(false)});
 const demo=()=>({title:'Fuori orario',demo:true,keyName:'Re maggiore',duration:36,bpm:120,base:75,lead:52,...parse(Music.demoText,36)});
 const tell=message=>{$('status').textContent=message};
 const quiet=()=>document.querySelectorAll('audio').forEach(player=>player.pause());
@@ -29,7 +39,12 @@ function sliders(){
    track[k]=Number($(k).value);
    if(source?.gain[k])source.gain[k].gain.setTargetAtTime(track[k]/100,ctx.currentTime,.015)
  }
+ if(track.lead>0)track.lastLevel=track.lead;
+ $('guideOff').hidden=$('lead').disabled;
+ $('guideOff').textContent=track.lead?'Spegni guida':'Riattiva guida';
+ $('guideOff').setAttribute('aria-pressed',String(!track.lead))
 }
+$('guideOff').onclick=()=>{$('lead').value=track.lead?0:track.lastLevel||35;sliders()};
 $('base').oninput=$('lead').oninput=sliders;
 function syncControls(){
  const rec=Boolean(source?.rec),waiting=source?.at===undefined&&!!source,active=!!source;
@@ -55,7 +70,9 @@ function syncControls(){
  $('exampleLabel').textContent=source?.lesson?'Ferma la prova':'Ascolta e canta';
  $('exampleHint').textContent=source?.lesson?'Torna all’inizio':part?'Guida '+Math.ceil(part.until-part.first)+' s · poi tu':'';
 
- for(const id of ['ask','bookOpen','restart','seek','loop','open','edit','from','to','cut','ticks','saveProject','help'])$(id).disabled=rec||!!staging||busy;
+ $('focusMode').disabled=!!staging||busy||!!source?.solo;
+ for(const b of document.querySelectorAll('.fromBook button'))b.disabled=rec||!!staging||busy;
+ for(const id of ['chorus','quickVoice','sessionCompare','compareVoice','compareTake','ask','bookOpen','restart','seek','loop','open','edit','from','to','cut','ticks','saveProject','help'])$(id).disabled=rec||!!staging||busy;
  $('play').disabled=rec||busy;$('sync').disabled=rec||!track.cues.some(c=>c.line)||busy;
  $('saveLrc').disabled=!!staging||!track.cues.length||busy;
  $('stamp').hidden=!staging;$('sync').textContent=staging?'Annulla':'Segna a tempo';
@@ -63,6 +80,13 @@ function syncControls(){
  for(const b of document.querySelectorAll('#lines button'))b.disabled=rec||!!staging;
 }
 function renderLines(){
+ track.chorus=Music.chorus(track.cues,track.duration);
+ $('chorus').hidden=!track.chorus;
+ $('chorus').setAttribute('aria-pressed',String(track.chorus?.from===from&&track.chorus?.to===to));
+ if(track.chorus){
+  $('chorusTime').textContent=clock(track.chorus.from,true)+' – '+clock(track.chorus.to,true);
+  $('chorus').title='Parte stimata dai versi che si ripetono'
+ }
  const box=$('lines');box.replaceChildren();focused=-1;
  $('lyricHelp').textContent=!track.cues.length?'Aggiungi i versi con Modifica.':track.estimated?'Tempi stimati. Premi Segna a tempo e batti gli ingressi.':'Scegli un verso per ripartire da lì.';
  for(const [i,c] of track.cues.entries()){
@@ -146,10 +170,17 @@ function setRange(a,b){
  $('from').value=clock(from,true);$('to').value=clock(to,true);$('end').textContent=clock(Math.round(to));
  $('seek').min=from;$('seek').max=to;
  const full=from===0&&Math.abs(to-track.duration)<.01;
+ $('partLength').textContent=clock(to-from,true);
+ $('chorus').setAttribute('aria-pressed',String(track.chorus?.from===from&&track.chorus?.to===to));
  $('center').textContent=full?'Brano intero':'Tratto · '+clock(Math.round(to-from));
  for(const btn of presets)btn.setAttribute('aria-pressed',String(full?btn.dataset.secs==='0':Math.abs(+btn.dataset.secs-(to-from))<.01));
  waveform();draw(from);syncControls()
 }
+$('chorus').onclick=()=>{
+ if(!track.chorus)return;
+ choose(track.chorus.from,track.chorus.to);
+ tell('Ritornello stimato dai versi ripetuti. Puoi regolare inizio e fine nel Mixer.')
+};
 $('firstVerse').onclick=()=>{
  const first=track.cues.find(c=>c.line);if(first)choose(Math.min(first.t,track.duration-.25),track.duration)
 };
@@ -163,6 +194,11 @@ function mount(next){
  revokeTake('Hai cambiato brano. Accesso revocato.');
  for(const c of clips)c.el.querySelector('.useTake').hidden=true;
  clips=[];clearWhole();$('fullSong').hidden=true;
+ expand(false);
+ for(const el of [...$('list').children,...$('refView').children])$('oldCards').append(el);
+ $('otherSessions').hidden=!$('oldCards').childElementCount;
+ liveEntries=[];bookEntries=[];renderCollection();
+ $('refInfo').textContent='Solo sul dispositivo. Scegli tu se condividere.';
  track=next;
  track.keyName=typeof next.keyName==='string'?next.keyName.trim().slice(0,32):'';
  $('songKey').textContent=track.keyName;
@@ -459,7 +495,17 @@ function createTake(s,t){
  mixButton.onclick=()=>switchTo(true);dryButton.onclick=()=>switchTo(false);
  const metadata=s.reference?{riferimento:true,iniziMemo:s.starts||[0]}:{bpm:s.demoTake?120:Number(track.bpm),inizio:s.start};
  voiceCard(el,raw,report,{...report,...metadata,campionamento:rate,esempio:!!s.demoTake},a.download);
- if(!s.demoTake)window.DgrmBook?.take(el,dry,rate,name,s.reference?undefined:s.start,s.fromBook,s.ranges);
+ let entry;
+ if(!s.demoTake&&!s.composite){
+  const ref=!!s.reference,asset=s.asset;
+  const title=bookEntries.find(b=>b.asset===asset&&b.ref===ref)?.title||
+   (ref?'Riferimento '+referenceCount:'Presa '+id);
+  entry={el,voice,dry,asset,ref,title,start:ref?null:s.start,duration:dry.length/rate};
+  liveEntries.unshift(entry);
+  el.querySelector('h3').textContent=title+' · '+clock(entry.duration,true);
+  renderCollection()
+ }
+ if(!s.demoTake)window.DgrmBook?.take(el,dry,rate,name,s.reference?undefined:s.start,s.fromBook,s.ranges,entry);
  const discard=()=>{
   if(activeTake?.owner===el)revokeTake();
   el.querySelectorAll('audio').forEach(p=>p.pause());release(voice);release(mixURL);
@@ -478,7 +524,7 @@ function createTake(s,t){
  }else if(!s.demoTake){
   const box=el.querySelector('.composeCheck');
   el.querySelector('.useTake').hidden=false;
-  box.checked=true;box.onchange=updateWhole;
+  box.checked=!s.preview;box.onchange=updateWhole;
   clips.push({el,box,dry,start:s.start,volume:s.volume,mixURL});
   updateWhole()
  }
@@ -486,19 +532,19 @@ function createTake(s,t){
   if(remove.textContent!=='Conferma'){remove.textContent='Conferma';setTimeout(()=>{remove.textContent='Rimuovi'},4500);return}
   if(clips.some(c=>c.el===el)){clips=clips.filter(c=>c.el!==el);updateWhole()}
   discard();
-  if(s.reference){$('refInfo').textContent='Riferimento rimosso dalla sessione.';return}
-  $('count').textContent=String($('list').childElementCount);
-  if(!$('list').childElementCount)$('aboutTakes').textContent='Nessuna registrazione in questa sessione.'
+  liveEntries=liveEntries.filter(item=>item.el!==el);renderCollection();
+  $('otherSessions').hidden=!$('oldCards').childElementCount;
+  if(s.reference)$('refInfo').textContent='Riferimento rimosso dalla sessione.'
  };
+ expand(false);
  if(s.reference){
-  $('refView').prepend(el);show('takes');
+  $('refView').prepend(el);show('voiceRoom');$('voiceRoom').scrollTop=0;
   $('refInfo').textContent='Riascolta la voce. Il brano e le prese restano separati.';
-  tell('Riferimento pronto. Per conservarlo scegli Voce WAV o Nel quaderno.');
+  tell(s.fromBook?'Voce aperta dal Quaderno. La base e il mix restano invariati.':'Riferimento pronto. Per conservarlo scegli Voce WAV o Nel quaderno.');
   el.scrollIntoView?.({block:'nearest',behavior:'smooth'});return
  }
- $('list').prepend(el);$('list').scrollTop=0;$('count').textContent=String($('list').childElementCount);
- $('aboutTakes').textContent='Riascolta e scegli cosa condividere. Salva le prese prima di uscire.';
- show('takes');tell(!mixURL?'Mix non disponibile. Salva la voce WAV.':s.demoTake?'Esempio strumentale. Il microfono è spento.':'Mix pronto. Puoi passare alla voce sola mentre ascolti.');$('takes').scrollIntoView?.({block:'nearest',behavior:'smooth'})
+ $('list').prepend(el);$('list').scrollTop=0;$('takes').scrollTop=0;
+ show('takes');tell(s.preview?'Solo anteprima. Spunta Usa nel brano per aggiungere la presa al mix.':!mixURL?'Mix non disponibile. Salva la voce WAV.':s.demoTake?'Esempio strumentale. Il microfono è spento.':'Mix pronto. Puoi passare alla voce sola mentre ascolti.');$('takes').scrollIntoView?.({block:'nearest',behavior:'smooth'})
 }
 function stop(reason='stop'){
  const s=source;if(!s)return;source=null;clearTimeout(s.timer);cancelAnimationFrame(s.animation);
@@ -679,12 +725,12 @@ mount(demo());
  }
  function openCoach(){
   if(source?.rec||busy||staging||document.querySelector('dialog[open]'))return;
-  stop('pause');quiet();customDraft='';selectGoal('natural');modal.showModal()
+  expand(false);stop('pause');quiet();customDraft='';selectGoal('natural');modal.showModal()
  }
  $('ask').onclick=openCoach;
  $('ownMemo').onclick=()=>{
   if(source||busy||staging)return;
-  modal.close();show('takes');$('references').scrollIntoView?.({block:'nearest'});$('memoFiles').focus()
+  modal.close();show('voiceRoom');$('references').scrollIntoView?.({block:'nearest'});$('memoFiles').focus()
  };
  for(const id of Object.keys(goals))$(id).onclick=()=>selectGoal(id);
  $('speakOwn').onclick=()=>{
@@ -727,7 +773,7 @@ mount(demo());
   if(hash==='#chatgpt'){openCoach();return}
   if(!/^#voce(?:\?|$)/.test(hash)||document.querySelector('dialog[open]'))return;
   const fields=new URLSearchParams(hash.slice(6)),term=(fields.get('brano')||'').trim().slice(0,160);
-  show('takes');
+  expand(false);show('voiceRoom');
   if(term&&listeningURL(term)){
    $('listenTitle').value=term;$('listenTitle').oninput();$('inspiration').open=true
   }
@@ -800,9 +846,9 @@ function mono(input,count=input.length){
  }
  return raw
 }
-async function useMemos(files,fromBook=false){
+async function useMemos(files,fromBook=false,asset){
  if(source?.rec||busy||staging||!files.length)return;
- stop('pause');quiet();busy=true;syncControls();show('takes');
+ stop('pause');quiet();busy=true;syncControls();show('voiceRoom');
  try{
   if(files.length>8||files.reduce((sum,f)=>sum+f.size,0)>Music.maxBytes)throw Error('Scegli al massimo 8 memo e 120 MB in totale.');
   const parts=[],rate=audioContext().sampleRate;
@@ -815,13 +861,13 @@ async function useMemos(files,fromBook=false){
    parts.push(mono(input))
   }
   const {samples,starts}=Music.joinMemos(parts,rate);
-  createTake({reference:true,imported:true,fromBook,raw:samples,starts,title:'Voce',start:0},samples.length/rate)
+  createTake({reference:true,imported:true,fromBook,asset,raw:samples,starts,title:'Voce',start:0},samples.length/rate)
  }catch(err){$('refInfo').textContent=err.message||'Riprova con un memo WAV.'}
  finally{busy=false;syncControls()}
 }
 $('memoFiles').onchange=e=>{const files=Array.from(e.target.files);e.target.value='';return useMemos(files)};
 // Importazione locale di un canto già registrato. La demo non utilizza il brano dell’utente.
-async function useExistingVoice(file,storedStart){
+async function useExistingVoice(file,storedStart,asset,preview=false){
  if(source?.rec||busy||staging)return;
  stop('pause');quiet();busy=true;syncControls();tell('Preparo l’ascolto…');
  try{
@@ -839,10 +885,142 @@ async function useExistingVoice(file,storedStart){
   const duration=Math.min(input.duration,(fromBook?track.duration:to)-start);
   if(duration<.35)throw Error('Scegli una parte di almeno mezzo secondo.');
   const raw=mono(input,Math.round(duration*rate));
-  createTake({raw,start,back:track.tracks[0],guide:track.tracks[1],title:track.title,volume:track.base/100,imported:true,fromBook},duration);
+  createTake({raw,start,back:track.tracks[0],guide:track.tracks[1],title:track.title,volume:track.base/100,imported:true,fromBook,asset,preview},duration);
   if(input.duration>duration+.02)tell('Ho usato i primi '+clock(duration,true)+' della voce. Il file originale resta intatto.')
  }catch(err){tell(err.message||'Audio non disponibile. Riprova con un WAV.')}
  finally{busy=false;syncControls()}
 }
 $('voiceImport').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)useExistingVoice(f)};
 $('hearDemo').onclick=()=>useExistingVoice(null);
+
+// Il quaderno elenca le registrazioni salvate senza aggiungerle al mix.
+function collection(){
+ return liveEntries.concat(bookEntries.filter(b=>!liveEntries.some(e=>e.asset===b.asset&&e.ref===b.ref)))
+}
+function renderCollection(){
+ const pool=collection(),refs=pool.filter(e=>e.ref),takes=pool.filter(e=>!e.ref);
+ $('voiceCount').textContent=String(refs.length);$('count').textContent=String(takes.length);
+ $('aboutTakes').textContent=takes.length?'Spunta le prese da usare nel mix. Salva quelle da tenere nel Quaderno.':
+  'Premi Registra per cantare sulla base. Trovi i memo e le prove a cappella in Voce.';
+ for(const id of ['sessionCompare','compareTake','compareVoice'])$(id).hidden=pool.length<2;
+ const quick=refs[0]||takes[0];
+ $('quickVoice').hidden=!quick;
+ if(quick){
+  $('quickName').textContent=quick.ref?'La mia voce':'Ultima presa';
+  $('quickInfo').textContent=[quick.title,quick.duration?clock(quick.duration,true):'',quick.asset?'Quaderno':'Sessione'].filter(Boolean).join(' · ');
+  $('quickVoice').onclick=()=>openEntry(quick)
+ }
+ for(const [id,items] of [['savedVoices',refs],['savedTakes',takes]]){
+  const box=$(id);box.replaceChildren();
+  for(const item of items.filter(e=>!e.el)){
+   const btn=document.createElement('button'),label=document.createElement('span'),more=document.createElement('small');
+   label.textContent=item.title;
+   more.textContent=(item.ref?'Quaderno':'Da '+clock(item.start,true))+' · Apri';
+   btn.append(label,more);btn.onclick=()=>openEntry(item);
+   btn.disabled=!!source?.rec||busy||!!staging;box.append(btn)
+  }
+  box.hidden=!box.childElementCount
+ }
+}
+$('openVoice').onclick=()=>show('voiceRoom');
+function openEntry(item,preview=true){
+ if(!item||source?.rec||busy||staging)return;
+ const e=liveEntries.find(x=>x===item||item.asset&&x.asset===item.asset&&x.ref===item.ref);
+ if(e){
+  if(!preview&&!e.ref){
+   const clip=clips.find(c=>c.el===e.el);
+   if(clip&&!clip.box.checked){clip.box.checked=true;updateWhole()}
+  }
+  show(e.ref?'voiceRoom':'takes');
+  e.el.scrollIntoView?.({block:'nearest'});e.el.querySelector('audio').focus();
+  return
+ }
+ const f=item.asset;
+ if(f)return item.ref?useMemos([f.data],true,f):useExistingVoice(f.data,f.takeStart,f,preview)
+}
+
+// Due anteprime di sola voce. Per gli allegati chiusi si usano URL temporanei.
+function resetAB(){
+ round++;
+ const audio=$('compareAudio');
+ audio.pause();audio.removeAttribute('src');audio.load?.();
+ for(const side of Object.values(sides))if(side.temporary)release(side.address);
+ sides={};
+ for(const id of ['listenA','listenB','replayAB','chooseAB'])$(id).disabled=true
+}
+function switchAB(key,start=true,restart=false){
+ const audio=$('compareAudio'),side=sides[key],prev=sides[activeSide];
+ if(!side)return;
+ const elapsed=restart||!prev||audio.ended?0:Math.max(0,(audio.currentTime||0)-prev.offset);
+ audio.pause();activeSide=key;
+ if(audio.src!==side.address)audio.src=side.address;
+ audio.currentTime=side.offset+(elapsed<side.duration-side.offset-.05?elapsed:0);
+ for(const k of ['A','B'])$('listen'+k).setAttribute('aria-pressed',String(key===k));
+ $('chooseAB').textContent='Vai alla voce '+key;
+ $('compareStatus').textContent='Voce '+key+' · '+side.item.title+' · '+clock(side.duration,true);
+ if(start)audio.play().catch(err=>{
+  if(err.name!=='AbortError'&&sides[key]===side&&activeSide===key)$('compareStatus').textContent='Premi play sul lettore per ascoltare.'
+ })
+}
+async function prepareAB(){
+ resetAB();const turn=round;
+ $('compareHint').textContent='Preparo le voci sul dispositivo…';$('compareStatus').textContent='';
+ for(const k of ['A','B'])$('details'+k).textContent='';
+ try{
+  for(const key of ['A','B']){
+   const item=comparePool[+$('side'+key).value];
+   const dry=item.dry||mono(await decode(item.asset.data));
+   if(turn!==round)return;
+   const rate=ctx.sampleRate,offset=Music.firstSound(dry,rate);
+   sides[key]={item,offset,duration:dry.length/rate,temporary:!item.voice,address:item.voice||url(item.asset.data)}
+  }
+  const {A,B}=sides;
+  let aligned=false;
+  if(!A.item.ref&&!B.item.ref){
+   const start=Math.max(A.item.start+A.offset,B.item.start+B.offset);
+   if(Math.min(A.item.start+A.duration,B.item.start+B.duration)-start>=.5){
+    aligned=true;A.offset=start-A.item.start;B.offset=start-B.item.start
+   }
+  }
+  $('compareHint').textContent=aligned?'Stesso punto del brano, senza base. Passa da A a B mentre ascolti.':
+   'Solo voce, dal primo suono rilevato. Passa da A a B per confrontare timbro e fraseggio.';
+  for(const [key,side] of Object.entries(sides)){
+   $('details'+key).textContent=(side.item.ref?'Memo':'Presa da '+clock(side.item.start,true))+' · '+clock(side.duration,true)
+  }
+  for(const id of ['listenA','listenB','replayAB','chooseAB'])$(id).disabled=false;
+  switchAB('A',false,true)
+ }catch{
+  if(turn===round){resetAB();$('compareHint').textContent='Non riesco ad aprire una delle voci. Scegli un’altra registrazione.'}
+ }
+}
+function openAB(){
+ if(source?.rec||busy||staging)return;
+ const pool=collection();if(pool.length<2)return;
+ stop('pause');quiet();comparePool=pool;
+ const a=pool.find(e=>e.ref)||pool[1],b=pool.find(e=>!e.ref&&e!==a)||pool.find(e=>e!==a);
+ for(const [key,item] of [['A',a],['B',b]]){
+  const select=$('side'+key);select.replaceChildren();
+  pool.forEach((entry,i)=>{
+   const option=document.createElement('option');
+   option.textContent=entry.title+(entry.asset?' · Quaderno':'');option.value=String(i);select.append(option)
+  });
+  select.value=String(pool.indexOf(item));
+  let last=select.value;
+  select.onchange=()=>{
+   const other=$('side'+(key==='A'?'B':'A'));
+   if(select.value===other.value)other.value=last!==select.value?last:select.value==='0'?'1':'0';
+   last=select.value;return prepareAB()
+  };
+  $('listen'+key).onclick=()=>switchAB(key)
+ }
+ $('audition').showModal();return prepareAB()
+}
+for(const id of ['sessionCompare','compareTake','compareVoice'])$(id).onclick=openAB;
+$('replayAB').onclick=()=>switchAB(activeSide,true,true);
+$('chooseAB').onclick=()=>{
+ const item=sides[activeSide]?.item;
+ $('audition').close();return openEntry(item,true)
+};
+$('audition').addEventListener('close',()=>{
+ resetAB();comparePool=[];for(const k of ['A','B']){$('side'+k).onchange=null;$('side'+k).replaceChildren()}
+});

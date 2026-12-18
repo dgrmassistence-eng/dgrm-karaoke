@@ -130,6 +130,39 @@ const Music = (() => {
       return {t,text,stop,note:noteName(pitch(guide,t,stop))}
     })
   }
+  // Indizio di ritornello: più versi ripetuti in due sezioni, con piccole variazioni.
+  function chorus(cues,duration){
+    const lines=cues.map(c=>c.line.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim());
+    let best=null,score=0;
+    for(let i=0;i<lines.length-1;i++){
+      if(!lines[i]||!lines[i+1])continue;
+      for(let j=i+2;j<lines.length-1;j++){
+        if(lines[j]!==lines[i]||lines[j+1]!==lines[i+1]||cues[j].t-cues[i].t<6)continue;
+        let last=1,points=2;
+        for(let k=2;k<Math.min(16,j-i,lines.length-j);k++){
+          if(!lines[i+k]||!lines[j+k]||cues[i+k].t-cues[i].t>42||k-last>2)break;
+          if(lines[i+k]===lines[j+k]){last=k;points++}
+        }
+        const from=cues[i].t,to=cues[i+last+1]?.t??duration;
+        if(points>=3&&points>score&&to-from>=5&&to<=duration){
+          best={from,to};score=points
+        }
+      }
+    }
+    return best
+  }
+  // Cerca il primo suono sostenuto per non confrontare due introduzioni mute.
+  function firstSound(samples,rate){
+    const levels=energyFrames(samples,rate);
+    let peak=0;for(const value of levels)peak=Math.max(peak,value);
+    const floor=Math.max(.0008,peak*.08);
+    let run=0;
+    for(let i=0;i<levels.length;i++){
+      run=levels[i]>=floor?run+1:0;
+      if(run===4)return Math.max(0,(i-3)*Math.round(rate*.02)/rate-.18)
+    }
+    return 0
+  }
   function example(cues,start,end){
     const lines=cues.filter(c=>c.line&&c.t>=start-.01&&c.t<end);
     if(!lines.length)return null;
@@ -394,7 +427,7 @@ const Music = (() => {
     for(let i=0;i<n;i++){bed[i]=Math.tanh(bed[i]*1.18)*.88;mel[i]+=(i>r*.22?mel[i-Math.floor(r*.22)]*.12:0)}
     return tracks;
   }
-  return {clock,seconds,parse,lrc,clamp,wav,pack,unpack,demo,demoText,maxBytes,phrase,noteName,example,analyzeVoice,voiceMix,layout,assemble,joinMemos};
+  return {clock,seconds,parse,lrc,clamp,wav,pack,unpack,demo,demoText,maxBytes,phrase,noteName,example,analyzeVoice,voiceMix,layout,assemble,joinMemos,chorus,firstSound};
 })();
 if(typeof module!=='undefined') module.exports=Music;
 // Scegli una finestra continua sulla base dell'attività, senza intonare o trasformare la voce.

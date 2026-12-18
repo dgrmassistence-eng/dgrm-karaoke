@@ -44,6 +44,19 @@ window.DgrmBook=(()=>{
   if(btn.textContent==='Conferma'){fn();return}
   btn.textContent='Conferma';setTimeout(()=>btn.textContent='Rimuovi',4000)
  }
+ function refreshAudio(){
+  let refs=0,takes=0;bookEntries=[];
+  for(const f of notebook.assets){
+   const ref=!Number.isFinite(f.takeStart);
+   // Vecchi memo generati dallo studio, prima dell'aggiunta del campo kind.
+   if(ref&&f.kind!=='reference'&&!/^Voce-memo-\d+-voce\.wav$/i.test(f.name))continue;
+   const title=ref?'Riferimento '+(++refs):'Presa '+(++takes);
+   bookEntries.unshift({asset:f,ref,title,start:ref?null:f.takeStart,duration:f.duration})
+  }
+  for(const entry of liveEntries)if(entry.asset&&!notebook.assets.includes(entry.asset))entry.asset=null;
+  referenceCount=Math.max(referenceCount,refs);number=Math.max(number,takes);
+  renderCollection()
+ }
  function assets(){
   for(const u of visible)release(u);visible=[];
   $('assetList').replaceChildren();
@@ -54,16 +67,16 @@ window.DgrmBook=(()=>{
     const player=document.createElement('audio');player.controls=true;player.preload='none';player.src=address;row.append(player);
     row.append(button('Usa come riferimento',()=>{
      if(source?.rec||busy||staging)return;
-     $('book').close();useMemos([f.data],true)
+     $('book').close();openEntry({asset:f,ref:true})
     }))
    }
    if(Number.isFinite(f.takeStart)){
     row.append(button('Usa nel brano · '+clock(f.takeStart,true),()=>{
      if(source?.rec||busy||staging)return;
-     $('book').close();useExistingVoice(f.data,f.takeStart)
+     $('book').close();openEntry({asset:f,ref:false},false)
     }))
    }
-   const drop=button('Rimuovi',()=>confirmRemoval(drop,()=>{notebook.assets.splice(i,1);assets();store()}));
+   const drop=button('Rimuovi',()=>confirmRemoval(drop,()=>{notebook.assets.splice(i,1);refreshAudio();assets();store()}));
    row.append(drop);$('assetList').append(row)
   })
  }
@@ -109,7 +122,7 @@ window.DgrmBook=(()=>{
    const duration=meta.demo?36:tracks[0].duration;
    const parsed=parse(meta.lyrics,duration);quiet();
    mount({...meta,back,guide:lead,tracks,duration,cues:parsed.cues});
-   notebook=page;
+   notebook=page;refreshAudio();
    if(!auto){display();$('book').close()}
    tell(tracks?.[1]&&!$('example').hidden?'Ascolta e canta per sentire l’esempio. Dopo quattro battiti tocca a te.':'Progetto riaperto dal dispositivo. Premi Ascolta o Registra.')
   }catch{
@@ -177,14 +190,14 @@ window.DgrmBook=(()=>{
     info('Scegli immagini, PDF, MIDI, MusicXML o audio. Massimo 120 MiB per quaderno.');return
   }
   for(const f of files)notebook.assets.push({name:f.name,data:f});
-  assets();store()
+  refreshAudio();assets();store()
  };
  for(const k of ['withWords','withNotes','withChats'])$(k).onchange=promptText;
  $('copy').onclick=async()=>{
   try{await navigator.clipboard.writeText($('prompt').value);info('Richiesta copiata. Incollala solo nella chat che scegli tu.')}
   catch{$('prompt').focus();$('prompt').select();info('Testo selezionato. Usa Copia per portarlo nella chat.')}
  };
- function take(el,dry,rate,name,takeStart,fromBook,ranges){
+ function take(el,dry,rate,name,takeStart,fromBook,ranges,entry){
   // I silenzi aggiunti per completare il brano non contano come tempo di registrazione.
   const [offset,stop]=ranges?ranges.reduce((a,b)=>a[1]-a[0]>=b[1]-b[0]?a:b):[0,dry.length];
   const selected=voiceWindow(dry.subarray(offset,stop),rate);
@@ -209,7 +222,10 @@ window.DgrmBook=(()=>{
    if(owner!==notebook){tell('La presa appartiene a un altro brano. Salva il WAV e allegalo al suo quaderno.');return}
    const data=wav(dry,rate);
    if(data.size+owner.assets.reduce((a,f)=>a+f.data.size,0)>120*1024*1024){tell('Quaderno pieno. Scarica il WAV della voce.');return}
-   owner.assets.push({name:name+'-voce.wav',data,takeStart});keep.hidden=true;$('bookOpen').click();store()
+   const asset={name:name+'-voce.wav',data,takeStart,duration:dry.length/rate,kind:entry?.ref?'reference':'take'};
+   owner.assets.push(asset);
+   if(entry)entry.asset=asset;
+   refreshAudio();keep.hidden=true;$('bookOpen').click();store()
   });links.append(keep)
  }
  window.addEventListener('beforeunload',event=>{if(unsaved()){event.preventDefault();event.returnValue=''}});

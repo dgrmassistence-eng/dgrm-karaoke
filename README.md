@@ -21,13 +21,21 @@ In **Quaderno** puoi scegliere **Riapri questo brano all’avvio** per uno dei p
 
 ## Usa il canto che hai già
 
-In [Prese → La mia voce](https://dgrm.studio/karaoke/#voce) scegli **Usa memo vocali**. Puoi unire fino a 8 file, 120 MB e 15 minuti complessivi, con una pausa di 350 ms tra memo. Il riferimento rimane indipendente dalla selezione, dalla guida e dalla base del brano aperto. I file vengono convertiti in mono. La pagina non separa il canto da eventuale musica già presente. Per tornare a un allegato audio usa **Quaderno → Usa come riferimento**.
+In [Voce](https://dgrm.studio/karaoke/#voce) scegli **Usa memo vocali**. Puoi unire fino a 8 file, 120 MB e 15 minuti complessivi, con una pausa di 350 ms tra memo. Il riferimento rimane indipendente dalla selezione, dalla guida e dalla base del brano aperto. I file vengono convertiti in mono. La pagina non separa il canto da eventuale musica già presente. Per tornare a un allegato audio usa **Quaderno → Usa come riferimento**.
 
 Per un nuovo riferimento, **Registra a cappella** parte con tre secondi di preparazione visiva. Registra il solo microfono per un massimo di 2 minuti, poi si ferma. Usa cuffie, ferma altre riproduzioni e resta nella pagina. Riascolta prima di condividere. Usa solo canto tuo e materiale originale o autorizzato. Salva il WAV o scegli **Nel quaderno** e conserva il progetto su questo dispositivo.
 
 In **Parti da un ascolto su Spotify** inserisci un titolo o un collegamento al brano. Il link apre Spotify separatamente solo al clic. Il titolo rimane fuori dal progetto e dai dati trasmessi all’assistente. Lo studio non si collega al tuo account Spotify, non importa o sincronizza musica e testi e non controlla il lettore. Terminato l’ascolto, interrompi la musica. Scegli ritmo, vocali o dinamica ed esegui una frase con parole e melodia originali. Vedi la [policy di Spotify](https://developer.spotify.com/policy) e le [condizioni di Suno](https://suno.com/terms).
 
 Se hai già allegato il canto a una chat che supporta l’audio, puoi chiedere all’assistente di usare quel file. La pagina non legge la chat. Con **Voce per ChatGPT** autorizzi l’intero riferimento visualizzato, inclusi tutti i memo che hai scelto di unire. L’analisi contiene gli inizi dei memo, senza il nome dei file o il titolo cercato. Nella sezione delle stime puoi copiare una richiesta per il tuo assistente.
+
+## Prova e confronta
+
+Nel **Mixer**, scegli **Ritornello** per selezionare un passaggio stimato dai versi ripetuti. Verifica gli estremi con **Ascolta** e correggili con **Da**, **A** e **Applica**. **Spegni guida** ricorda il volume precedente. **Espandi** lascia visibili il testo e i comandi di registrazione. Per uscire usa **Riduci** o il tasto Esc.
+
+**Voce** raccoglie i memo e il canto a cappella. **Prese** raccoglie le parti registrate sulla base. I numeri includono le registrazioni del Quaderno del brano aperto. Il pulsante in fondo al Mixer riapre un riferimento. Per usare una presa salvata nel mix seleziona **Usa nel brano**.
+
+Con almeno due registrazioni appare **Confronta A/B**. Scegli le due voci e alternale mentre ascolti. Per due prese sovrapposte lo studio parte dallo stesso punto della base. Negli altri casi cerca il primo suono sostenuto di ogni voce. La funzione serve a confrontare a orecchio attacchi, timbro e fraseggio. Il confronto non aggiunge basi, non modifica il mix e non condivide file.
 
 ## Dopo la registrazione
 
@@ -62,7 +70,7 @@ Scegli **Ascolta tutto** nel mixer per seguire il brano dall’inizio alla fine.
 
 Scarica il mix stereo o la voce mono dalla scheda del mix. Per una singola presa che copre tutto il brano a volume invariato, usa gli stessi pulsanti sulla presa. **Nel quaderno** conserva la voce con il suo tempo iniziale. Dopo aver riaperto il brano, scegli **Usa nel brano** sugli allegati salvati, a partire dalla presa principale. Per mantenere tutte le correzioni in un unico WAV salva la voce intera dal mix.
 
-In **Prese**, **Voce per Suno** mantiene tutta la registrazione tra 15 secondi e 4 minuti. Nel montaggio considera il tratto registrato continuo più lungo, escludendo gli spazi scoperti. Oltre i 4 minuti propone 2 minuti consecutivi in base al livello audio. Non identifica persone, non valuta la tecnica e può includere rumori. Serve una registrazione di almeno 15 secondi. Riascolta il segmento, scarica il WAV e importalo tu in Suno. Il servizio può richiedere la verifica personale della voce. Leggi la [guida ufficiale](https://help.suno.com/en/articles/11362369).
+In **Prese** e **Voce**, **Voce per Suno** mantiene tutta la registrazione tra 15 secondi e 4 minuti. Nel montaggio considera il tratto registrato continuo più lungo, escludendo gli spazi scoperti. Oltre i 4 minuti propone 2 minuti consecutivi in base al livello audio. Non identifica persone, non valuta la tecnica e può includere rumori. Serve una registrazione di almeno 15 secondi. Riascolta il segmento, scarica il WAV e importalo tu in Suno. Il servizio può richiedere la verifica personale della voce. Leggi la [guida ufficiale](https://help.suno.com/en/articles/11362369).
 
 In **Quaderno → IA e Suno**, seleziona i materiali da inserire nella richiesta, controllala e copiala per ChatGPT, Claude o un altro assistente. Nessun allegato viene inviato automaticamente. Il pulsante di copia usa gli appunti di sistema, che possono essere sincronizzati tra i tuoi dispositivi.
 

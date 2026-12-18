@@ -39,7 +39,7 @@ function studio(hash=''){
  }
  const root=__dirname+'/',html=fs.readFileSync(root+'index.html','utf8'),ids={};
  for(let [,tag,id] of html.matchAll(/<([^ >]+) [^>]*?id="([^"]+)"[^>]*?>/g)){assert(!ids[id]);ids[id]=new Item(tag)}
- const panels=['mix','lyrics','takes'].map(panel=>{let b=new Item();b.dataset.panel=panel;return b});
+ const panels=['mix','lyrics','takes','voiceRoom'].map(panel=>{let b=new Item();b.dataset.panel=panel;return b});
  const dom={getElementById(id){assert(ids[id],id);return ids[id]},createElement:x=>new Item(x),body:new Item(),querySelectorAll:k=>k==='#tabs button'?panels:[],querySelector:()=>null,addEventListener(){},modelContext:{registerTool(tool){dom.tool=tool}}};
  const stats={mic:0,stopped:0,starts:[],blobs:[]};
  const node=()=>({connect(){},disconnect(){},gain:{setTargetAtTime(){},setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}},frequency:{},stop(){},start(){}});
@@ -267,7 +267,7 @@ test('Prese e mix separati, WAV voce mono corretta, base intera stereo, revoca e
  check.checked=true;check.onchange();ids.listenMix.click();
  run('mount(demo())');assert(ids.fullSong.hidden);assert.equal(run('clips.length'),0);
  assert.equal(run('whole'),null);assert.equal(stats.mic,0);
- assert(ids.list.children[0].querySelector('.useTake').hidden);
+ assert(ids.oldCards.children[0].querySelector('.useTake').hidden);
 });
 test('Una presa del quaderno ritrova il tempo iniziale indipendentemente dalla selezione',async()=>{
  const {run,ids,stats}=studio();
@@ -349,4 +349,58 @@ test('Dal link dell’assistente si apre solo la proposta. Nessuna chiamata a Sp
  assert.equal(run("listeningURL('https://open.spotify.com/intl-it/track/0123456789ABCDEFGHIJKL?si=abc')"),'https://open.spotify.com/track/0123456789ABCDEFGHIJKL');
  assert.equal(run("listeningURL('https://altro.example/track/0123456789ABCDEFGHIJKL')"),'');
  assert.equal(stats.mic,0);assert.equal(stats.starts.length,0);assert.equal(stats.blobs.length,0)
+});
+test('Ritornello stimato, guida e modalità testo mantengono il microfono spento',()=>{
+ const {run,ids,stats}=studio();
+ assert.equal(M.chorus([],45),null);
+ assert.equal(M.chorus(M.parse('A\nB\nC\nD\nA\nB\nX',30).cues,30),null);
+ assert.deepEqual(M.chorus(M.parse(M.demoText,36).cues,36),{from:20,to:28});
+ ids.chorus.click();assert.equal(ids.from.value,'0:20');assert.equal(ids.to.value,'0:28');
+ assert.equal(ids.chorus['aria-pressed'],'true');assert.equal(ids.partLength.textContent,'0:08');
+ ids.lead.value=19;ids.lead.oninput();ids.guideOff.click();assert.equal(run('track.lead'),0);
+ ids.guideOff.click();assert.equal(run('track.lead'),19);
+ ids.focusMode.click();assert(run('expanded'));
+ run('mount(demo())');assert(!run('expanded'));assert.equal(stats.mic,0);assert.equal(stats.starts.length,0)
+});
+test('Il vecchio memo del Quaderno si apre una sola volta e resta fuori dalle prese',async()=>{
+ const {run,ids,stats}=studio();
+ run('const voiceWindow=Music.voiceWindow');run(fs.readFileSync(__dirname+'/quaderno.js','utf8'));
+ run(`audioContext();ctx.decodeAudioData=async()=>{const b=ctx.createBuffer(1,36000);b.getChannelData(0).fill(.15);return b};
+ const demoAsset=name=>Object.assign(new Blob(['file']),{name});
+ $('assets').onchange({target:{files:[demoAsset('Voce-memo-1-voce.wav'),demoAsset('altro.mp3')]}})`);
+ assert.equal(ids.voiceCount.textContent,'1');assert.equal(ids.count.textContent,'0');
+ assert(!ids.quickVoice.hidden);assert(!ids.savedVoices.hidden);assert(ids.sessionCompare.hidden);
+ await ids.quickVoice.onclick();await ids.quickVoice.onclick();
+ assert.equal(ids.refView.children.length,1);assert(ids.savedVoices.hidden);assert(!ids.voiceRoom.hidden);
+ assert.equal(ids.voiceCount.textContent,'1');assert.equal(run('clips.length'),0);
+ assert.equal(stats.mic,0);assert.equal(run('activeTake'),null);
+ const el=ids.refView.children[0];el.querySelector('.remove').click();el.querySelector('.remove').click();
+ assert(!ids.savedVoices.hidden);assert.equal(ids.voiceCount.textContent,'1');
+ run('mount(demo())');assert.equal(ids.voiceCount.textContent,'0');assert(ids.quickVoice.hidden)
+});
+test('Confronto A/B sincronizza due prese e mantiene il tempo senza cambiare il mix',async()=>{
+ const {run,ids,stats,dom}=studio(),tool=dom.tool;
+ run(`audioContext();track.tracks=Music.demo(ctx);
+ const addAB=start=>createTake({start,raw:new Float32Array(7*ctx.sampleRate).fill(.25),title:track.title,back:track.tracks[0],volume:.75},7);
+ addAB(3);addAB(5)`);
+ assert.equal(ids.count.textContent,'2');assert(!ids.compareTake.hidden);await ids.compareTake.onclick();
+ assert(ids.audition.open);assert.equal(run('sides.A.offset'),2);assert.equal(run('sides.B.offset'),0);
+ ids.compareAudio.currentTime=3.5;ids.listenB.click();assert.equal(ids.compareAudio.currentTime,1.5);
+ ids.replayAB.click();assert.equal(ids.compareAudio.currentTime,0);
+ ids.sideB.value=ids.sideA.value;await ids.sideB.onchange();
+ assert.notEqual(ids.sideA.value,ids.sideB.value);
+ ids.chooseAB.click();assert(!ids.audition.open);assert.equal(run('Object.keys(sides).length'),0);
+ assert.equal(run('clips.filter(c=>c.box.checked).length'),2);assert.equal(stats.mic,0);assert.equal(dom.tool,tool)
+});
+test('Confronto memo e presa, partenza dopo il silenzio e anteprima temporanea',async()=>{
+ const {run,ids,stats}=studio();
+ assert.equal(M.firstSound(new Float32Array(1000),1000),0);
+ assert(Math.abs(M.firstSound(new Float32Array(2000).fill(.4,1000),1000)-.82)<.001);
+ run(`audioContext();ctx.decodeAudioData=async()=>{const b=ctx.createBuffer(1,36000);b.getChannelData(0).fill(.15,12000);return b};
+ bookEntries=[{asset:{data:new Blob(['demo'])},ref:true,title:'Riferimento 1'}];
+ track.tracks=Music.demo(ctx);createTake({start:2,raw:new Float32Array(48000).fill(.15),title:track.title,back:track.tracks[0],volume:.75},4)`);
+ await ids.sessionCompare.onclick();assert(run('sides.A.item.ref'));assert(!run('sides.B.item.ref'));
+ assert(run('sides.A.temporary'));assert(Math.abs(run('sides.A.offset')-.82)<.001);
+ ids.audition.close();assert.equal(run('comparePool.length'),0);
+ assert.equal(run('activeTake'),null);assert.equal(ids.refView.children.length,0);assert.equal(stats.mic,0)
 });

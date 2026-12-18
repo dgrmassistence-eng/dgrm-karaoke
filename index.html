@@ -26,6 +26,7 @@
  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 19V5q0-1 1-1h5l3 3h7q2 0 2 2v3M3 19l3-8h16l-3 9H4z"/></symbol>
  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></symbol>
  <symbol id="i-mixer" viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></symbol>
+ <symbol id="i-compare" viewBox="0 0 24 24"><path d="M3 9v6m4-10v14m4-11v8m4-13v18m4-13v8m3-6v4"/></symbol>
  <symbol id="i-lyrics" viewBox="0 0 24 24"><path d="M4 5h16M4 10h10M4 15h16M4 20h8"/></symbol>
  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 10v4M7 6v12M12 2v20M17 7v10M22 9v6"/></symbol>
  <symbol id="i-talk" viewBox="0 0 24 24"><path d="M21 11.5a9 9 0 0 1-12.6 8.3L3 21l1.5-5A9 9 0 1 1 21 11.5Z"/><path d="M8 11v1m4-4v7m4-5v3"/></symbol>
@@ -41,13 +42,14 @@
  <section class="track">
   <img src="disco.svg" alt="" width="58" height="58">
   <div class="trackname"><div id="origin" class="tag">Demo originale · 120 BPM</div><h1 id="song">Fuori orario</h1></div>
+  <button id="sessionCompare" class="small" hidden><svg aria-hidden="true"><use href="#i-compare"/></svg>Confronta A/B</button>
   <button id="saveProject" class="small"><svg><use href="#i-folder"/></svg>Salva progetto</button>
   <button id="ask" class="blue" aria-haspopup="dialog" aria-controls="coach"><svg aria-hidden="true"><use href="#i-talk"/></svg>Prova con ChatGPT</button>
  </section>
  <div class="workspace">
   <div class="booth">
    <section class="stage" aria-label="Testo a tempo">
-    <div class="row apart"><span id="part" class="tag">Introduzione</span><span class="tag" id="state">Pronto</span></div>
+    <div class="row apart stageHead"><span id="part" class="tag">Introduzione</span><span class="tag" id="state">Pronto</span><button id="focusMode" aria-pressed="false" title="Espandi il testo"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg><span id="focusLabel">Espandi</span></button></div>
     <div class="tone"><span id="songKey"></span><span id="melody" title="Nota indicativa ricavata dalla guida"></span></div>
     <div class="words"><div id="prev">Entra tra 4 s</div><h2 id="line">La città si accende piano</h2><div id="next">sotto i passi di chi va.</div></div>
     <div class="duration"><div class="linebar"><i id="linebar"></i></div><span id="hold"></span></div>
@@ -75,17 +77,22 @@
     <button data-panel="mix" aria-pressed="true"><svg><use href="#i-mixer"/></svg>Mixer</button>
     <button data-panel="lyrics" aria-pressed="false"><svg><use href="#i-lyrics"/></svg>Testo</button>
     <button data-panel="takes" aria-pressed="false"><svg><use href="#i-wave"/></svg>Prese <span id="count">0</span></button>
+    <button data-panel="voiceRoom" aria-pressed="false"><svg aria-hidden="true"><use href="#i-mic"/></svg>Voce <span id="voiceCount">0</span></button>
    </nav>
    <section class="panel" id="mix">
-    <h2>In cuffia</h2>
+    <div class="row apart mixTitle"><h2>In cuffia</h2><button id="guideOff" class="quiet small" aria-pressed="false">Spegni guida</button></div>
     <label class="volume">Base <output id="baseVal">75%</output><input type="range" id="base" value="75" min="0" max="100"></label>
     <label class="volume"><span id="guideName">Melodia guida</span><output id="leadVal">52%</output><input type="range" id="lead" value="52" min="0" max="100"></label>
     <div class="rule"></div>
-    <h2>Parte da provare</h2>
+    <div class="row apart mixTitle"><h2>Parte da provare</h2><span id="partLength"></span></div>
     <div class="choices" id="lengths"><button data-secs="0" aria-pressed="true">Tutto</button><button data-secs="20" aria-pressed="false">20 s</button><button data-secs="60" aria-pressed="false">1 min</button></div>
+    <button id="chorus" class="small" hidden><svg aria-hidden="true"><use href="#i-loop"/></svg>Ritornello<span id="chorusTime"></span></button>
     <div class="bounds"><label>Da <input id="from" inputmode="decimal" aria-label="Inizio in minuti e secondi" value="0:00"></label><label>A <input id="to" inputmode="decimal" aria-label="Fine in minuti e secondi" value="0:36"></label><button id="cut">Applica</button></div>
     <label class="check"><input id="ticks" type="checkbox" checked> Quattro battiti prima di registrare</label>
     <div class="row tools" id="wholeTools"><button id="allSong" class="small"><svg aria-hidden="true"><use href="#i-play"/></svg>Ascolta tutto</button><button id="firstVerse" class="small">Dal primo verso</button></div>
+    <button id="quickVoice" hidden>
+     <svg aria-hidden="true"><use href="#i-wave"/></svg><span><b id="quickName">La mia voce</b><small id="quickInfo"></small></span><svg aria-hidden="true"><use href="#i-out"/></svg>
+    </button>
    </section>
    <section class="panel" id="lyrics" hidden>
     <div class="row apart"><h2>Testo</h2><button class="small" id="edit">Modifica</button></div>
@@ -95,9 +102,26 @@
     <div id="lines"></div>
    </section>
    <section class="panel" id="takes" hidden>
-    <h2>Le tue registrazioni</h2><p id="aboutTakes">Registra sul brano oppure usa un memo che hai già.</p>
+    <div class="row apart"><h2>Prese sulla base</h2><button id="compareTake" class="compareOpen small" hidden>Confronta A/B</button></div><p id="aboutTakes">Premi Registra per cantare sulla base. I memo e le prove a cappella sono in Voce.</p>
+    <button id="openVoice" class="quiet small">Apri i memo vocali →</button>
+    <div id="savedTakes" class="fromBook" hidden></div>
+    <section id="fullSong" hidden aria-labelledby="wholeTitle">
+     <h3 id="wholeTitle">Il tuo brano intero</h3>
+     <p id="coverage" role="status"></p>
+     <button id="listenMix" class="primary"><svg aria-hidden="true"><use href="#i-play"/></svg>Ascolta il mix intero</button>
+     <details id="parts"><summary>Parti registrate</summary><p id="ranges"></p><small>Se più prese sono attive nello stesso punto, senti l’ultima aggiunta. Togli la spunta per tornare alla precedente. Dove manca una presa senti solo la base.</small></details>
+     <div id="compilation"></div>
+    </section>
+    <div id="list"></div>
+    <details id="otherSessions" hidden><summary>Altri brani di questa sessione</summary><div id="oldCards"></div></details>
+    <details class="moreTakes"><summary>Importa voce o prova la demo</summary>
+     <p>La voce parte dall’inizio della selezione. Il mix copre al massimo la parte selezionata.</p>
+     <div class="row"><label class="filebtn">Importa voce<input id="voiceImport" type="file" accept="audio/*,.wav,.mp3,.m4a,.webm" aria-label="Importa voce"></label><button id="hearDemo" class="small">Esempio senza microfono</button></div>
+    </details>
+   </section>
+    <section class="panel" id="voiceRoom" hidden>
     <section id="references" aria-labelledby="refTitle">
-     <h3 id="refTitle">La mia voce</h3>
+     <div class="row apart"><h2 id="refTitle">La mia voce</h2><button id="compareVoice" class="compareOpen small" hidden>Confronta A/B</button></div>
      <p>Usa i tuoi memo o canta da solo fino a 2 minuti. Scegli materiale tuo o autorizzato.</p>
      <div class="row tools"><label class="filebtn">Usa memo vocali<input id="memoFiles" type="file" multiple accept="audio/*,.wav,.mp3,.m4a,.webm" aria-label="Usa memo vocali"></label>
      <button id="soloRec" class="primary"><svg aria-hidden="true"><use href="#i-mic"/></svg><span id="soloText">Registra a cappella</span></button></div>
@@ -110,25 +134,26 @@
       <p id="exercise" role="status">Di’ una frase tua quasi parlando, poi cantala staccando le prime tre parole. Ripeti per almeno 15 secondi.</p>
      </details>
      <small id="refInfo" role="status">Solo sul dispositivo. Scegli tu se condividere.</small>
-     <div id="refView"></div>
     </section>
-    <section id="fullSong" hidden aria-labelledby="wholeTitle">
-     <h3 id="wholeTitle">Il tuo brano intero</h3>
-     <p id="coverage" role="status"></p>
-     <button id="listenMix" class="primary"><svg aria-hidden="true"><use href="#i-play"/></svg>Ascolta il mix intero</button>
-     <details id="parts"><summary>Parti registrate</summary><p id="ranges"></p><small>Se più prese sono attive nello stesso punto, senti l’ultima aggiunta. Togli la spunta per tornare alla precedente. Dove manca una presa senti solo la base.</small></details>
-     <div id="compilation"></div>
-    </section>
-    <div id="list"></div>
-    <details class="moreTakes"><summary>Importa voce o prova la demo</summary>
-     <p>La voce parte dall’inizio della selezione. Il mix copre al massimo la parte selezionata.</p>
-     <div class="row"><label class="filebtn">Importa voce<input id="voiceImport" type="file" accept="audio/*,.wav,.mp3,.m4a,.webm" aria-label="Importa voce"></label><button id="hearDemo" class="small">Esempio senza microfono</button></div>
-    </details>
+    <div id="savedVoices" class="fromBook" hidden></div>
+    <div id="refView"></div>
    </section>
   </aside>
  </div>
  <footer><span><svg><use href="#i-lock"/></svg>Audio e testi restano qui finché scegli di condividerli.</span><div><a href="https://github.com/dgrmassistence-eng/dgrm-karaoke" target="_blank" rel="noopener noreferrer">Codice su GitHub</a> <a href="https://dgrm.studio/" target="_blank" rel="noopener noreferrer">DGRM Studio</a></div></footer>
 </main>
+<dialog id="audition" aria-labelledby="compareTitle">
+ <div class="row apart"><h2 id="compareTitle">Confronta le voci</h2><button class="square close" aria-label="Chiudi"><svg><use href="#i-close"/></svg></button></div>
+ <p id="compareHint"></p>
+ <div id="choicesAB">
+  <label><b>A</b><select id="sideA" aria-label="Voce A"></select><span id="detailsA"></span></label>
+  <label><b>B</b><select id="sideB" aria-label="Voce B"></select><span id="detailsB"></span></label>
+ </div>
+ <div class="row" id="switchAB"><button id="listenA" aria-pressed="true">Voce A</button><button id="listenB" aria-pressed="false">Voce B</button></div>
+ <audio id="compareAudio" controls preload="metadata" aria-label="Riascolto A/B"></audio>
+ <p id="compareStatus" role="status"></p>
+ <div class="row apart"><button id="replayAB" class="small">Da capo</button><button class="primary" id="chooseAB">Vai alla voce A</button></div>
+</dialog>
 <dialog id="coach" aria-labelledby="coachTitle">
  <div class="row apart"><span class="coachBrand"><svg aria-hidden="true"><use href="#i-talk"/></svg>Prova con ChatGPT</span><button class="square close" aria-label="Chiudi"><svg><use href="#i-close"/></svg></button></div>
  <h2 id="coachTitle">Cosa vuoi fare?</h2>
@@ -196,7 +221,7 @@
   <textarea id="prompt" rows="6" aria-label="Richiesta da copiare"></textarea>
   <div class="row tools"><button class="primary" id="copy">Copia richiesta</button><a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT</a><a href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">Claude</a></div>
   <h3>La tua voce in Suno</h3>
-  <p>Registra in cuffia. In Prese scegli Voce per Suno per ascoltare la voce isolata. Da 15 secondi a 4 minuti conserviamo tutta la presa. Per un mix usiamo il tratto continuo più lungo. Oltre i 4 minuti proponiamo 2 minuti consecutivi. Importa il WAV in Voices e scegli fino a 2 minuti di canto pulito. Segui la verifica richiesta da Suno.</p>
+  <p>Registra in cuffia. In Voce o Prese scegli Voce per Suno per ascoltare la voce isolata. Da 15 secondi a 4 minuti conserviamo tutta la presa. Per un mix usiamo il tratto continuo più lungo. Oltre i 4 minuti proponiamo 2 minuti consecutivi. Importa il WAV in Voices e scegli fino a 2 minuti di canto pulito. Segui la verifica richiesta da Suno.</p>
   <div class="row tools"><a class="download" href="https://suno.com/create" target="_blank" rel="noopener noreferrer">Apri Suno</a><a href="https://help.suno.com/en/articles/11362369" target="_blank" rel="noopener noreferrer">Guida Voices</a></div>
  </section>
 </dialog>
@@ -205,12 +230,13 @@
  <h3>1. Scegli la musica</h3><p>Prova subito la melodia della demo o usa <b>Apri brano</b> per scegliere una base, una guida facoltativa e il testo. Un file LRC contiene già gli ingressi.</p>
  <h3>2. Dai il tempo ai versi</h3><p>Con il solo testo gli ingressi sono provvisori. In <b>Testo</b> premi <b>Segna a tempo</b> e tocca il pulsante a ogni verso, oppure usa la barra spaziatrice. Puoi riascoltare e salvare l’LRC.</p>
  <h3>Ascolta e canta</h3><p>Ascolta la frase della guida. Entra dopo i quattro battiti e segui la parola illuminata. La barra indica quanto tenerla. Le note in alto sono stime della voce guida. Se il testo ha solo i tempi dei versi, le durate delle parole sono approssimative.</p>
- <h3>3. Registra con le cuffie</h3><p>Scegli una parte nel mixer. <b>Registra</b> riparte dall’inizio della selezione. Il microfono si apre solo con la tua autorizzazione. Per sentire il risultato usa <b>Prese</b>. Se il pannello blocca il microfono, apri la stessa pagina nel browser.</p>
+ <h3>3. Registra con le cuffie</h3><p>Nel Mixer scegli <b>Tutto</b> o <b>Ritornello</b> quando ci sono versi ripetuti. Controlla i tempi stimati con Ascolta. <b>Spegni guida</b> lascia solo la base. Usa <b>Espandi</b> per ingrandire il testo. <b>Registra</b> riparte dall’inizio della selezione. Il microfono si apre solo con la tua autorizzazione. Per sentire il risultato usa <b>Prese</b>. Se il pannello blocca il microfono, apri la stessa pagina nel browser.</p>
  <h3>4. Conserva la prova</h3><p>Scarica i WAV prima di chiudere. Il progetto .dgrm conserva base, eventuale guida, impostazioni e versi sul tuo dispositivo. Scarica le registrazioni separatamente. Il Quaderno salva nel browser solo i progetti che scegli di conservare su questo dispositivo. Il file .dgrm non comprende appunti, chat e allegati del Quaderno.</p>
  <h3>5. Riascolta il brano intero</h3><p>Da <b>Mixer</b> scegli <b>Ascolta tutto</b> per seguire il testo dall’inizio. Registra una volta tutto il brano. Per rifare un passaggio imposta Da e A, premi Applica e registralo di nuovo. In <b>Prese</b> scegli le prove con <b>Usa nel brano</b>, poi <b>Ascolta il mix intero</b>. Per conservare la voce con il suo punto di partenza usa <b>Nel quaderno</b> e salva il quaderno in questo browser.</p>
  <h3>6. Condividi una presa</h3><p>In <b>Prese</b> confronta base e voce sola. <b>Voce per ChatGPT</b> permette agli agenti compatibili collegati a questa pagina di leggere per dieci minuti solo il WAV della voce scelta e le relative misure. Scrivi «ascolta» nella chat. Revoca l’accesso quando vuoi. I dati già letti restano all’assistente. In altri browser usa il menu di condivisione o allega il WAV. La pagina non avvia chat né invia file a Suno.</p>
- <h3>7. Parti da un memo</h3><p>Hai già una registrazione in chat? Chiedi all’assistente di usare quella già allegata. Per riascoltarla qui, salvala sul dispositivo e scegli <b>Prese → Usa memo vocali</b>. Puoi anche scegliere <b>Usa come riferimento</b> nel Quaderno. Usa solo il tuo canto. I memo scelti insieme diventano un unico riferimento. Riascolta tutto prima di condividerlo. Se vuoi cantare sulla base usa <b>Registra</b> o <b>Importa voce</b>.</p>
+ <h3>7. Parti da un memo</h3><p>Hai già una registrazione in chat? Chiedi all’assistente di usare quella già allegata. Per riascoltarla qui, salvala sul dispositivo e scegli <b>Voce → Usa memo vocali</b>. Puoi anche scegliere <b>Usa come riferimento</b> nel Quaderno. Usa solo il tuo canto. I memo scelti insieme diventano un unico riferimento. Riascolta tutto prima di condividerlo. Se vuoi cantare sulla base usa <b>Registra</b> o <b>Importa voce</b>.</p>
  <h3>8. Canta a cappella</h3><p>Puoi cercare un brano in una scheda Spotify separata. Lo studio non legge il tuo account né importa l’audio o il testo. Ferma la musica e premi <b>Registra a cappella</b>. Segui il conto alla rovescia sullo schermo. Per un riferimento da usare su Suno canta parole e melodia tue o autorizzate. Il microfono può captare qualunque suono nella stanza.</p>
+ <h3>Confronta due voci</h3><p>Apri <b>Confronta A/B</b> con due file disponibili nel brano, compresi quelli del Quaderno. Alterna le voci isolate. Se due prese si sovrappongono, partono dallo stesso punto della base. Con due esecuzioni diverse, partono dal primo suono rilevato. <b>Vai alla voce</b> apre la registrazione scelta. Per usarla nel mix spunta <b>Usa nel brano</b>.</p>
  <h3>Con un assistente IA</h3><p>Chiedigli di preparare un LRC con righe come <code>[00:04.00]Parto da qui</code>. Puoi importarlo senza inviargli la canzone. Gli assistenti compatibili possono impostare il tratto di prova nella pagina. Solo tu avvii la registrazione.</p>
 </dialog>
 </body></html>
