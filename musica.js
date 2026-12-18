@@ -1,0 +1,160 @@
+/* Studio DGRM · MIT. Audio, testi e formato portabile. Nessun accesso alla rete. */
+'use strict';
+const Music = (() => {
+  const maxBytes = 120 * 1024 * 1024;
+  const clamp = (n,lo,hi) => Math.min(hi, Math.max(lo,n));
+  function clock(t,precise=false) {
+    const n=Math.max(0,precise?Math.round(t*100):Math.floor(t)*100);
+    return Math.floor(n/6000)+':'+String(Math.floor(n/100)%60).padStart(2,'0')+
+      (precise&&n%100?'.'+String(n%100).padStart(2,'0'):'');
+  }
+  function seconds(text) {
+    const m=/^(?:(\d{1,3}):)?(\d{1,4}(?:\.\d{1,3})?)$/.exec(String(text).trim().replace(',','.'));
+    return m && (!m[1]||+m[2]<60) ? Number(m[1]||0)*60+Number(m[2]) : NaN;
+  }
+  function parse(text,duration) {
+    if(typeof text!=='string'||text.length>80000)throw Error('Il testo supera 80.000 caratteri.');
+    const timed=[],plain=[];
+    let offset=0;
+    for(const raw of text.split(/\r?\n/)){
+      const s=raw.trim(); if(!s)continue;
+      const shift=s.match(/^\[offset:([+-]?\d+)\]$/i);
+      if(shift){offset=Number(shift[1])/1000;continue}
+      const stamps=[...s.matchAll(/\[(\d{1,3}:[0-5]\d(?:[.,:]\d{1,3})?)\]/g)];
+      if(!stamps.length&&/^\[[^\]]+\]$/.test(s))continue;
+      const line=s.replace(/^(\s*\[\d+:[^\]]+\])+\s*/,'').trim();
+      if(line.length>320)throw Error('Dividi il testo in versi di massimo 320 caratteri.');
+      if(stamps.length)for(const m of stamps)timed.push({t:seconds(m[1].replace(/:(\d{1,3})$/,(last,f)=>m[1].split(':').length===3?'.'+f:last)),line});
+      else plain.push(line);
+    }
+    if(timed.length+plain.length>1200)throw Error('Puoi aprire fino a 1.200 versi.');
+    if(timed.length&&plain.length)throw Error('Alcuni versi non hanno un tempo. Usa un LRC completo o un testo senza tempi.');
+    if(timed.length){
+      const cues=timed.map(c=>({t:Math.max(0,c.t+offset),line:c.line})).filter(c=>c.t<duration).sort((a,b)=>a.t-b.t);
+      if(!cues.some(c=>c.line))throw Error('Nessun verso rientra nella durata del brano.');
+      return {cues,estimated:false};
+    }
+    return {cues:plain.map((line,i)=>({line,t:i*duration/plain.length})),estimated:plain.length>0};
+  }
+  function lrc(cues){
+    return cues.map(({line,t})=>{
+      const n=Math.round(t*100);
+      return '['+String(Math.floor(n/6000)).padStart(2,'0')+':'+String(Math.floor(n/100)%60).padStart(2,'0')+'.'+String(n%100).padStart(2,'0')+']'+line;
+    }).join('\n')+'\n';
+  }
+  function wav(samples,rate){
+    const size=samples.length*2,ab=new ArrayBuffer(size+44),view=new DataView(ab);
+    const str=(i,s)=>{for(let k=0;k<s.length;k++)view.setUint8(i+k,s.charCodeAt(k))};
+    const int=(i,n)=>view.setUint32(i,n,true),short=(i,n)=>view.setUint16(i,n,true);
+    str(0,'RIFF');int(4,size+36);str(8,'WAVEfmt ');int(16,16);short(20,1);short(22,1);
+    int(24,rate);int(28,rate*2);short(32,2);short(34,16);str(36,'data');int(40,size);
+    for(let i=0;i<samples.length;i++)view.setInt16(44+2*i,Math.round(32767*clamp(samples[i],-1,1)),true);
+    return new Blob([ab],{type:'audio/wav'});
+  }
+  // Il file contiene un'intestazione UTF-8 seguita dai byte originali della base e della guida.
+  function pack(meta,back,lead) {
+    const json=new TextEncoder().encode(JSON.stringify({...meta,baseBytes:back?.size||0,leadBytes:lead?.size||0}));
+    if(json.length>500000)throw Error('Testo troppo lungo per il progetto.');
+    const n=new DataView(new ArrayBuffer(4));n.setUint32(0,json.length,true);
+    return new Blob(['DGRM1',n.buffer,json,back||'',lead||''],{type:'application/octet-stream'});
+  }
+  async function unpack(file) {
+    if(file.size<10||file.size>2*maxBytes+500009||await file.slice(0,5).text()!=='DGRM1')throw Error('Formato progetto non riconosciuto.');
+    const len=new DataView(await file.slice(5,9).arrayBuffer()).getUint32(0,true);
+    if(len>500000||len+9>file.size)throw Error('Intestazione del progetto non valida.');
+    const meta=JSON.parse(await file.slice(9,9+len).text());
+    const {baseBytes:a,leadBytes:b,title,lyrics,bpm,demo}=meta||{};
+    if(![a,b].every(v=>Number.isSafeInteger(v)&&v>=0&&v<=maxBytes)||a+b+len+9!==file.size||
+       typeof title!=='string'||title.length>200||typeof lyrics!=='string'||lyrics.length>80000||
+       !Number.isFinite(bpm)||bpm<40||bpm>240||(demo===true?(a||b):!a))throw Error('Progetto non valido o incompleto.');
+    return {meta,back:a?file.slice(9+len,9+len+a):null,lead:b?file.slice(9+len+a):null};
+  }
+  const demoText=`[00:04.00]La città si accende piano
+[00:06.00]sotto i passi di chi va.
+[00:08.00]Ho una radio nella mano,
+[00:10.00]prende solo a metà.
+[00:12.00]Il semaforo è arancione,
+[00:14.00]non c’è un’auto da un po’.
+[00:16.00]Parte la nostra canzone,
+[00:18.00]la seconda voce la farò.
+[00:20.00]Fuori orario, fuori tempo,
+[00:22.00]resta ancora un po’ con me.
+[00:24.00]Batti il piede sul cemento,
+[00:26.00]il ritornello tocca a te.
+[00:28.00]Fuori orario, fuori tempo,
+[00:30.00]resta ancora un po’ con me.
+[00:32.00]Batti il piede sul cemento,
+[00:34.00]il ritornello tocca a te.`;
+  // Un piccolo arrangiamento deterministico, con batteria, basso, chitarra e linea guida.
+  function demo(ctx) {
+    const r=ctx.sampleRate,n=Math.round(36*r),p=2*Math.PI;
+    const tracks=[0,1].map(()=>ctx.createBuffer(1,n,r)),[bed,mel]=tracks.map(x=>x.getChannelData(0));
+    let seed=73;
+    const noise=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/2147483648)-1;
+    const freq=m=>440*2**((m-69)/12);
+    function fill(dest,time,d,fn){
+      const start=Math.round(time*r),limit=Math.min(n-start,Math.floor(r*d));
+      for(let j=0;j<limit;j++)dest[start+j]+=fn(j/r)*Math.min(1,j/(r*.003),(limit-j)/(r*.018));
+    }
+    function note(dest,time,d,m,v,type){
+      const w=freq(m)*p;
+      fill(dest,time,d,t=>{
+        const ph=w*t;
+        if(type==='bass')return v*(Math.sin(ph)+.25*Math.sin(2*ph))*Math.exp(-2.6*t);
+        if(type==='pluck')return v*(Math.sin(ph)+.43*Math.sin(2.004*ph)+.23*Math.sin(3*ph)+.16*Math.sin(4*ph))*Math.exp(-5*t);
+        return v*(Math.sin(ph+.033*Math.sin(32*t))+.24*Math.sin(2*ph)+.095*Math.sin(3*ph))*Math.exp(-1.5*t);
+      })
+    }
+    const chords=[[50,54,57,61],[45,52,57,61],[47,54,57,62],[43,50,54,59]];
+    const tune=[[66,66,64,62,64,66,69],[69,68,66,64,61],[62,64,66,69,66,64],[62,59,62,64,62],[69,69,71,69,66,64,66],[64,66,69,68,64,61],[66,66,69,71,69,66,64],[62,64,66,64,62,59,62]];
+    for(let bar=0;bar<18;bar++){
+      const origin=bar*2,chorus=bar>=10,chord=chords[(bar+2)%4];
+      for(let k=0;k<8;k++){
+        const t=origin+.25*k;
+        if(k===0||k===4||k===3&&bar%2||k===7&&chorus)
+          fill(bed,t,.28,x=>.58*Math.sin(p*(51*x+2.7*(1-Math.exp(-33*x))))*Math.exp(-13*x));
+        if(k===2||k===6)
+          fill(bed,t,.18,x=>(.41*noise()+.22*Math.sin(190*p*x))*Math.exp(-19*x));
+        let last=0;
+        fill(bed,t,k===7?.13:.075,x=>{const a=noise(),b=a-last;last=a;return (k%2?.105:.065)*b*Math.exp(-42*x)});
+        if([0,3,4,6].includes(k))note(bed,t,.42,chord[0]-12+(k===6?7:0),.225,'bass');
+        if([0,3,6].includes(k)||chorus&&k===4)chord.forEach((v,i)=>note(bed,t+.009*i,.62,v+12,.084,'pluck'));
+        if(k%2===1)note(bed,t+.008,.32,chord[(k-1)/2]+12,.069,'pluck');
+      }
+      if(bar>=2){
+        const phrase=tune[(bar>=10?4:0)+(bar-2)%4];
+        phrase.forEach((m,j)=>{const a=j/phrase.length*2,b=(j+1)/phrase.length*2;note(mel,origin+a,(b-a)*.94,m,.365,'guide')})
+      }
+    }
+    for(let i=0;i<n;i++){bed[i]=Math.tanh(bed[i]*1.18)*.88;mel[i]+=(i>r*.22?mel[i-Math.floor(r*.22)]*.12:0)}
+    return tracks;
+  }
+  return {clock,seconds,parse,lrc,clamp,wav,pack,unpack,demo,demoText,maxBytes};
+})();
+if(typeof module!=='undefined') module.exports=Music;
+// Scegli una finestra continua sulla base dell'attività, senza intonare o trasformare la voce.
+function voiceWindow(x,rate) {
+ const step=Math.round(rate/10),n=Math.ceil(x.length/step);
+ if(x.length<rate*15)return null;
+ const power=new Float32Array(n);let peak=0;
+ for(let j=0;j<n;j++){
+  const end=Math.min((j+1)*step,x.length);let sum=0;
+  for(let i=j*step;i<end;i+=4)sum+=x[i]*x[i];
+  power[j]=Math.sqrt(sum*4/step);peak=Math.max(peak,power[j])
+ }
+ if(peak<.00005)return null;
+ const floor=Math.max(.00005,peak*.055),a=power.findIndex(p=>p>=floor);
+ let b=n;while(b>a&&power[b-1]<floor)b--;
+ const span=Math.min(x.length,rate*60,Math.max(rate*15,(b-a+6)*step));
+ let start=Music.clamp((a-3)*step,0,x.length-span);
+ if(span===rate*60&&n>600){
+  let sum=0,best=-1;
+  for(let i=0;i<n;i++){
+   sum+=Math.min(1,power[i]/floor);
+   if(i>=600)sum-=Math.min(1,power[i-600]/floor);
+   if(i>=599&&sum>best){best=sum;start=Math.min(x.length-span,(i-599)*step)}
+  }
+ }
+ return {start,end:start+span}
+}
+if(typeof module!=='undefined')module.exports.voiceWindow=voiceWindow;

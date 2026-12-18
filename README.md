@@ -1,22 +1,50 @@
 # Studio DGRM · Karaoke
 
-Canta sulla tua base, sincronizza i versi e riascolta la voce. Gratuito, senza account.
+Una sala prove gratuita nel browser. Suona una base, segui le parole a tempo e riascolta la tua voce. Nessun account o pacchetto da installare.
 
-**[Apri lo studio](https://dgrm.studio/karaoke/)** · [Scarica il codice completo e la versione offline](https://dgrm.studio/karaoke/DGRM-Karaoke.zip)
+**[Apri lo studio](https://dgrm.studio/karaoke/)** · [Scarica il codice per usarlo offline](https://dgrm.studio/karaoke/DGRM-Karaoke.zip)
 
-## Prova un ritornello
+## Prima prova
 
-1. Premi **Ascolta** per provare la demo oppure **Apri brano** per scegliere una base, la guida facoltativa e un testo TXT o LRC.
-2. Per un testo senza tempi usa **Testo → Segna a tempo**. Premi il pulsante a ogni ingresso.
-3. Seleziona un tratto di 20 secondi nel mixer, indossa le cuffie e premi **Registra**.
-4. In **Prese** salva la voce WAV o il mix. **Salva progetto** conserva base, guida e testo in un file locale `.dgrm`. Le registrazioni si salvano separatamente prima di uscire.
+1. Premi **Ascolta** per provare *Fuori orario*, una breve demo con melodia strumentale. Oppure usa **Apri brano** per scegliere una base, una guida vocale separata facoltativa e il testo.
+2. Carica un LRC o incolla un verso per riga. I tempi di un testo semplice sono una stima. Con **Testo → Segna a tempo**, premi il pulsante arancione o la barra spaziatrice all’ingresso di ogni frase. Salva il nuovo LRC.
+3. Scegli un tratto di 20 secondi o un minuto dalla posizione corrente. Puoi regolare manualmente inizio e fine. Usa la ripetizione per esercitarti. La registrazione si ferma dopo una singola prova.
+4. Metti le cuffie. Premi **Registra**, consenti il microfono e segui i quattro battiti di preparazione. Il conteggio precede la parte selezionata. Al termine salva il **WAV della voce** oppure scegli **Con la base** per ottenere il mix senza la guida.
 
-## Offline e agenti IA
+## Uso locale
 
-Scarica il pacchetto completo, estrailo e apri **index.html**. Non servono un server o un dominio. Se il browser blocca il microfono locale, usa la versione HTTPS. L’app elabora l’audio sul dispositivo. Una canzone già mixata conserva la voce originale.
+Scarica lo ZIP, estrailo e apri `index.html` in un browser moderno. Tieni accanto `musica.js`, `studio.js`, `quaderno.js`, `studio.css` e `disco.svg`. Non occorrono un dominio, un server o un comando di avvio. Il microfono dipende dalle autorizzazioni e dal contesto del browser. Se la pagina locale o un’anteprima incorporata lo bloccano, prova la versione HTTPS nel browser.
 
-Un assistente può preparare un LRC o creare un progetto con il comando locale **prepara.cjs**. Il pacchetto include **SKILL.md**, gli esempi e i test. Lo strumento WebMCP **dgrm_prepara_prova** imposta intervallo e guida nei browser compatibili. Il microfono si attiva su richiesta di chi canta.
+**Salva progetto** crea un file `.dgrm` con i byte originali della base, la guida facoltativa, i versi, il tempo del conteggio e le impostazioni del mixer. Aprilo con **Apri brano**. Il file contiene la musica in chiaro. Trattalo come un originale privato. Le prese non sono nel progetto. Salvale in WAV prima di chiudere.
+
+## Quaderno e Suno
+
+Apri **Quaderno** per scrivere note e accordi, importare chat TXT o Markdown, aggiungere spartiti (PDF, immagini, MIDI, MusicXML) e ascoltare memo audio. Gli spartiti si aprono con un lettore esterno. **Conserva qui** salva nel browser la musica e il quaderno. In seguito appunti, chat e allegati si salvano automaticamente. Scegli **Aggiorna** per salvare di nuovo il mixer. **Brani → Apri e canta** riapre una prova. Rimuovi una copia locale con due tocchi. I dati del browser possono essere cancellati. Non usare il salvataggio locale su un dispositivo condiviso. Il file musicale .dgrm non comprende appunti, chat e allegati. Per le note e le chat usa **Scarica appunti**.
+
+In **Prese**, la funzione **Voce per Suno** sceglie fino a 60 secondi consecutivi del microfono in base al livello audio, senza modificare il timbro. Non identifica persone, non valuta la tecnica e può includere rumori. Serve una registrazione di almeno 15 secondi. Riascolta il segmento, scarica il WAV e importalo tu in Suno. Il servizio può richiedere la verifica personale della voce. Leggi la [guida ufficiale](https://help.suno.com/en/articles/11362369).
+
+In **Quaderno → IA e Suno**, seleziona i materiali da inserire nella richiesta, controllala e copiala per ChatGPT, Claude o un altro assistente. Nessun allegato viene inviato automaticamente. Il pulsante di copia usa gli appunti di sistema, che possono essere sincronizzati tra i tuoi dispositivi.
+
+## Riservatezza e limiti
+
+L’app non esegue richieste di rete per elaborare audio o testi. Non usa analytics, cookie o servizi di trascrizione. Se scegli **Conserva qui**, salva il progetto e il quaderno in IndexedDB nel tuo browser. Se visiti la pagina web, il gestore dell’hosting riceve la normale richiesta di apertura della pagina. Un assistente che usi separatamente può avere regole di trattamento diverse.
+
+- La guida è una traccia a parte. Il mixer non separa automaticamente una canzone già cantata.
+- Usa audio leggibile dal browser, fino a 120 MiB per file e 15 minuti per base. I file grandi richiedono memoria. Le tracce partono insieme.
+- Registrazione mono PCM 16 bit alla frequenza scelta dal browser. Il mix applica un guadagno alla voce, il WAV isolato conserva i campioni del microfono. Latenza e filtri dipendono dal dispositivo. Le cuffie con cavo riducono il ritardo.
+- Lascia aperta la pagina mentre registri. Se la nascondi, la presa si interrompe. Le prese sono temporanee. Scaricale o allegale a un quaderno conservato sul dispositivo.
+
+## Assistenti e sviluppo
+
+Vedi [le istruzioni per un agente locale](SKILL.md). Il flusso più semplice è un LRC. In un browser compatibile lo strumento WebMCP `dgrm_prepara_prova` imposta un intervallo e il volume della guida, senza accedere ai file o al microfono. Un assistente locale con Node 18+ può assemblare un progetto senza server, lavorando soltanto sui file scelti dall’utente.
+
+```sh
+node prepara.cjs --base base.mp3 --testo testo.lrc --guida guida.wav --bpm 112 --out prova.dgrm
+node --test audio.test.cjs
+```
+
+Per l’hosting statico servono i sei file elencati sopra. Consenti il microfono solo all’origine della pagina karaoke e usa HTTPS. La pagina non richiede chiavi API. Prima di pubblicare controlla che non vi siano bozze, registrazioni o progetti personali.
 
 ## Licenza
 
-Sorgenti, grafica e demo sono disponibili sotto licenza MIT nel pacchetto scaricabile. I brani degli utenti rimangono loro.
+Codice, grafica e demo di DGRM Studio sono disponibili con [licenza MIT](LICENSE). Chi apre un brano conserva i diritti sui propri materiali.

@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#111214">
+  <meta name="description" content="Karaoke gratuito di DGRM Studio. Porta una base e un testo, prova il ritornello e salva la voce sul tuo dispositivo. Senza account.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <title>Karaoke · DGRM Studio</title>
+  <link rel="icon" href="disco.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="studio.css">
+  <script defer src="musica.js"></script>
+  <script defer src="studio.js"></script>
+  <script defer src="quaderno.js"></script>
+</head>
+<body>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+ <symbol id="i-play" viewBox="0 0 24 24"><path d="M5 3.8Q5 2 7 3L21 11Q22.5 12 21 13L7 21Q5 22 5 20Z" fill="currentColor" stroke="none"/></symbol>
+ <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5V19M16 5V19" stroke-width="5"/></symbol>
+ <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6"/></symbol>
+ <symbol id="i-start" viewBox="0 0 24 24"><path d="M4 5v14m15-14L8 12l11 7z"/></symbol>
+ <symbol id="i-loop" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4m4-4H7a4 4 0 0 0-4 4v1m4 11-4-4 4-4m-4 4h14a4 4 0 0 0 4-4v-1"/></symbol>
+ <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></symbol>
+ <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+ <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18L18 6"/></symbol>
+ <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 19V5q0-1 1-1h5l3 3h7q2 0 2 2v3M3 19l3-8h16l-3 9H4z"/></symbol>
+ <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></symbol>
+ <symbol id="i-mixer" viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></symbol>
+ <symbol id="i-lyrics" viewBox="0 0 24 24"><path d="M4 5h16M4 10h10M4 15h16M4 20h8"/></symbol>
+ <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 10v4M7 6v12M12 2v20M17 7v10M22 9v6"/></symbol>
+</svg>
+<header><div class="wrap head">
+ <div class="logo"><svg aria-hidden="true"><use href="#i-wave"/></svg>DGRM <span>Karaoke</span></div>
+ <div class="row"><button id="help" class="quiet">Guida</button><button id="bookOpen" class="bookButton">Quaderno</button><button id="open" class="primary"><svg><use href="#i-plus"/></svg>Apri brano</button></div>
+</div></header>
+<main class="wrap">
+ <noscript>Attiva JavaScript per provare il karaoke.</noscript>
+ <section class="track">
+  <img src="disco.svg" alt="" width="58" height="58">
+  <div class="trackname"><div id="origin" class="tag">Demo originale · 120 BPM</div><h1 id="song">Fuori orario</h1></div>
+  <button id="saveProject" class="small"><svg><use href="#i-folder"/></svg>Salva progetto</button>
+ </section>
+ <div class="workspace">
+  <div class="booth">
+   <section class="stage" aria-label="Testo a tempo">
+    <div class="row apart"><span id="part" class="tag">Introduzione</span><span class="tag" id="state">Pronto</span></div>
+    <div class="words"><div id="prev">Entra tra 4 s</div><h2 id="line">La città si accende piano</h2><div id="next">sotto i passi di chi va.</div><div class="linebar"><i id="linebar"></i></div></div>
+    <div class="wave">
+      <svg viewBox="0 0 720 60" preserveAspectRatio="none" aria-hidden="true">
+       <defs><linearGradient id="tint"><stop id="t1" offset="0" stop-color="#ff7758"/><stop id="t2" offset="0" stop-color="#b9a7a5"/></linearGradient></defs>
+       <path id="bars" stroke="url(#tint)" stroke-width="2.5" stroke-linecap="round"/>
+      </svg>
+      <i id="cursor"></i><input id="seek" type="range" min="0" max="36" value="0" step=".01" aria-label="Posizione nel brano">
+    </div>
+    <div class="times"><time id="elapsed">0:00</time><span id="center">Brano intero</span><time id="end">0:36</time></div>
+   </section>
+   <div class="transport">
+    <button id="restart" class="square" title="Torna all’inizio della selezione" aria-label="Torna all’inizio della selezione"><svg><use href="#i-start"/></svg></button>
+    <button id="play" class="light"><svg><use id="playIcon" href="#i-play"/></svg><span id="playText">Ascolta</span></button>
+    <button id="rec" class="primary"><svg><use id="recIcon" href="#i-mic"/></svg><span id="recText">Registra</span></button>
+    <button id="loop" class="square" title="Ripeti in ascolto" aria-label="Ripeti in ascolto" aria-pressed="false"><svg><use href="#i-loop"/></svg></button>
+   </div>
+   <div id="level" hidden><i></i></div>
+   <p role="status" id="status">Prova la demo o apri un tuo brano. Per registrare la voce, metti le cuffie.</p>
+  </div>
+  <aside>
+   <nav id="tabs" aria-label="Strumenti">
+    <button data-panel="mix" aria-pressed="true"><svg><use href="#i-mixer"/></svg>Mixer</button>
+    <button data-panel="lyrics" aria-pressed="false"><svg><use href="#i-lyrics"/></svg>Testo</button>
+    <button data-panel="takes" aria-pressed="false"><svg><use href="#i-wave"/></svg>Prese <span id="count">0</span></button>
+   </nav>
+   <section class="panel" id="mix">
+    <h2>In cuffia</h2>
+    <label class="volume">Base <output id="baseVal">75%</output><input type="range" id="base" value="75" min="0" max="100"></label>
+    <label class="volume"><span id="guideName">Melodia guida</span><output id="leadVal">52%</output><input type="range" id="lead" value="52" min="0" max="100"></label>
+    <div class="rule"></div>
+    <h2>Parte da provare</h2>
+    <div class="choices" id="lengths"><button data-secs="0" aria-pressed="true">Tutto</button><button data-secs="20" aria-pressed="false">20 s</button><button data-secs="60" aria-pressed="false">1 min</button></div>
+    <div class="bounds"><label>Da <input id="from" inputmode="decimal" aria-label="Inizio in minuti e secondi" value="0:00"></label><label>A <input id="to" inputmode="decimal" aria-label="Fine in minuti e secondi" value="0:36"></label><button id="cut">Applica</button></div>
+    <label class="check"><input id="ticks" type="checkbox" checked> Quattro battiti prima di registrare</label>
+   </section>
+   <section class="panel" id="lyrics" hidden>
+    <div class="row apart"><h2>Testo</h2><button class="small" id="edit">Modifica</button></div>
+    <p id="lyricHelp">Scegli un verso per ripartire da lì.</p>
+    <div class="row tools"><button id="sync">Segna a tempo</button><button id="saveLrc" class="quiet">Salva LRC</button></div>
+    <button class="primary" id="stamp" hidden>Segna il verso</button>
+    <div id="lines"></div>
+   </section>
+   <section class="panel" id="takes" hidden>
+    <h2>Le tue registrazioni</h2><p id="aboutTakes">Qui ritrovi le prove di questa sessione. Puoi salvare la voce da sola o ascoltarla sulla base.</p>
+    <div id="list"></div>
+   </section>
+  </aside>
+ </div>
+ <footer><span><svg><use href="#i-lock"/></svg>Audio e testi restano sul tuo dispositivo.</span><div><a href="https://github.com/dgrmassistence-eng/dgrm-karaoke" target="_blank" rel="noopener noreferrer">Codice su GitHub</a> <a href="https://dgrm.studio/" target="_blank" rel="noopener noreferrer">DGRM Studio</a></div></footer>
+</main>
+<dialog id="importer" aria-labelledby="heading">
+ <div class="row apart"><h2 id="heading">Apri un brano</h2><button class="square close" aria-label="Chiudi"><svg><use href="#i-close"/></svg></button></div>
+ <div id="entry">
+  <label class="drop" id="drop"><svg><use href="#i-folder"/></svg><b id="chosen">Scegli la base o un progetto</b><span>MP3, WAV, M4A, OGG o .dgrm</span><input id="audio" aria-label="Base o progetto DGRM" type="file" accept="audio/*,.dgrm,.mp3,.m4a,.wav,.ogg"></label>
+  <p>Usa una base strumentale se vuoi cantare da solo. Un brano già mixato conserva la voce originale.</p>
+  <div id="more"><label class="file"><b>Voce guida separata</b> <span>facoltativa</span><input type="file" id="guide" accept="audio/*,.mp3,.m4a,.wav,.ogg"></label></div>
+ </div>
+ <div id="lyricInput">
+  <div class="row apart"><label for="text"><b>Testo</b></label><label class="filebtn">Apri TXT o LRC<input id="wordsFile" type="file" accept=".txt,.lrc,text/plain"></label></div>
+  <textarea id="text" rows="5" maxlength="80000" placeholder="Incolla il testo qui, un verso per riga. Puoi aggiungere i tempi durante l’ascolto."></textarea>
+  <label class="row"><b>Tempo del conteggio</b><input type="number" id="bpm" min="40" max="240" value="120" inputmode="numeric"> BPM</label>
+ </div>
+ <p id="error" role="alert"></p>
+ <div class="row apart"><button id="demo" class="quiet">Ripristina demo</button><button id="apply" class="primary">Apri nello studio</button></div>
+</dialog>
+<dialog id="book" aria-labelledby="bookTitle">
+ <div class="row apart"><h2 id="bookTitle">Quaderno</h2><button class="square close" aria-label="Chiudi"><svg><use href="#i-close"/></svg></button></div>
+ <div class="row apart bookhead"><span class="tag" id="bookTrack"></span><button class="small" id="bookSave">Conserva qui</button></div>
+ <p id="bookState" role="status"></p>
+ <div id="bookTabs" class="row">
+  <button class="small" data-book="pages" aria-pressed="true">Appunti</button>
+  <button class="small" data-book="archive" aria-pressed="false">Brani</button>
+  <button class="small" data-book="transfer" aria-pressed="false">IA e Suno</button>
+ </div>
+ <section id="pages">
+  <label for="notes"><b>Idee e accordi</b></label><textarea rows="4" id="notes" placeholder="Strofa, accordi, idee per la voce…" maxlength="120000"></textarea>
+  <div class="row apart"><button class="small" id="addTime">Inserisci tempo</button><button class="small quiet" id="exportNotes">Scarica appunti</button></div>
+  <h3>Chat scritte</h3>
+  <textarea id="chats" rows="3" maxlength="240000" placeholder="Incolla qui lo scambio che vuoi conservare." aria-label="Chat scritte"></textarea>
+  <label class="filebtn">Importa chat TXT o MD<input type="file" id="importChat" accept=".txt,.md,text/plain"></label>
+  <h3>Spartiti e idee sonore</h3>
+  <label class="filebtn">Aggiungi spartito o audio<input type="file" id="assets" multiple accept=".pdf,.png,.jpg,.jpeg,.mid,.midi,.musicxml,.mxl,.mp3,.m4a,.wav,.ogg,.flac,.webm"></label>
+  <div id="assetList"></div>
+  <p>Ascolta le clip qui e scarica gli spartiti per aprirli con il tuo lettore. Conserva una copia dei file importanti. Se cancelli i dati del browser perdi la raccolta.</p>
+ </section>
+ <section id="archive" hidden><p>Apri un progetto salvato in questo browser per riprendere la prova.</p><div id="books"></div></section>
+ <section id="transfer" hidden>
+  <h3>Porta il lavoro al tuo assistente</h3>
+  <p>Scegli cosa includere, poi copia la richiesta e incollala nella chat che preferisci. Gli audio e gli allegati restano qui.</p>
+  <label class="check"><input type="checkbox" id="withWords"> Testo e tempi LRC</label>
+  <label class="check"><input type="checkbox" id="withNotes"> Idee e accordi</label>
+  <label class="check"><input type="checkbox" id="withChats"> Chat scritte</label>
+  <textarea id="prompt" rows="6" aria-label="Richiesta da copiare"></textarea>
+  <div class="row tools"><button class="primary" id="copy">Copia richiesta</button><a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT</a><a href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">Claude</a></div>
+  <h3>La tua voce in Suno</h3>
+  <p>Registra almeno 15 secondi in cuffia. In Prese scegli Voce per Suno. Lo studio estrae fino a un minuto di voce dal microfono. Ascoltalo prima di usarlo. Importa il WAV in Voices e leggi la frase di verifica se richiesta.</p>
+  <div class="row tools"><a class="download" href="https://suno.com/create" target="_blank" rel="noopener noreferrer">Apri Suno</a><a href="https://help.suno.com/en/articles/11362369" target="_blank" rel="noopener noreferrer">Guida Voices</a></div>
+ </section>
+</dialog>
+<dialog id="manual" aria-labelledby="manualHeading">
+ <div class="row apart"><h2 id="manualHeading">La tua prima prova</h2><button class="square close" aria-label="Chiudi"><svg><use href="#i-close"/></svg></button></div>
+ <h3>1. Scegli la musica</h3><p>Prova subito la melodia della demo o usa <b>Apri brano</b> per scegliere una base, una guida facoltativa e il testo. Un file LRC contiene già gli ingressi.</p>
+ <h3>2. Dai il tempo ai versi</h3><p>Con il solo testo gli ingressi sono provvisori. In <b>Testo</b> premi <b>Segna a tempo</b> e tocca il pulsante a ogni verso, oppure usa la barra spaziatrice. Puoi riascoltare e salvare l’LRC.</p>
+ <h3>3. Registra con le cuffie</h3><p>Scegli una parte nel mixer. <b>Registra</b> riparte dall’inizio della selezione. Il microfono si apre solo con la tua autorizzazione. Per sentire il risultato usa <b>Prese</b>. Se il pannello blocca il microfono, apri la stessa pagina nel browser.</p>
+ <h3>4. Conserva la prova</h3><p>Scarica i WAV prima di chiudere. Il progetto .dgrm conserva base, eventuale guida, impostazioni e versi sul tuo dispositivo. Scarica le registrazioni separatamente. Il Quaderno salva nel browser solo i progetti che scegli di conservare su questo dispositivo. Il file .dgrm non comprende appunti, chat e allegati del Quaderno.</p>
+ <h3>Con un assistente IA</h3><p>Chiedigli di preparare un LRC con righe come <code>[00:04.00]Parto da qui</code>. Puoi importarlo senza inviargli la canzone. Gli assistenti compatibili possono impostare il tratto di prova nella pagina. Solo tu avvii la registrazione.</p>
+</dialog>
+</body></html>

@@ -1,0 +1,12 @@
+.DS_Store
+*.wav
+*.mp3
+*.flac
+*.m4a
+*.ogg
+*.aac
+*.webm
+*.dgrm
+*.lrc
+*.zip
+node_modules/

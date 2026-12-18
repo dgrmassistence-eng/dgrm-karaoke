@@ -1,0 +1,372 @@
+/* Studio DGRM · MIT */
+'use strict';
+const $=id=>document.getElementById(id);
+const {clock,seconds,parse,lrc,clamp,wav,pack,unpack}=Music;
+const panels=Array.from(document.querySelectorAll('#tabs button')),presets=Array.from(document.querySelectorAll('#lengths button'));
+const saved=new Set(),downloads=new Set();
+let ctx,track,source=null,position=0,from=0,to=36,repeat=false,staging=null;
+let number=0,focused=-1,editing=false,file=null,busy=false,resumeSeek=false;
+const demo=()=>({title:'Fuori orario',demo:true,duration:36,bpm:120,base:75,lead:52,...parse(Music.demoText,36)});
+const tell=message=>{$('status').textContent=message};
+const quiet=()=>document.querySelectorAll('audio').forEach(player=>player.pause());
+const stopMic=s=>s?.getTracks().forEach(t=>t.stop());
+function nameOf(title){return title.replace(/[^\p{L}\p{N} -]/gu,'').trim().replace(/ +/g,'-').slice(0,68)||'DGRM'}
+function url(blob){const value=URL.createObjectURL(blob);downloads.add(value);return value}
+function release(value){if(value&&downloads.delete(value))URL.revokeObjectURL(value)}
+function save(blob,filename){
+ const a=document.createElement('a');a.download=filename;a.href=url(blob);document.body.append(a);a.click();a.remove();
+ setTimeout(()=>release(a.href),60000)
+}
+function show(id){
+ for(const b of panels){const selected=b.dataset.panel===id;$(b.dataset.panel).hidden=!selected;b.setAttribute('aria-pressed',String(selected))}
+}
+panels.forEach(b=>b.onclick=()=>show(b.dataset.panel));
+function sliders(){
+ for(const k of ['base','lead']){
+   $(k+'Val').value=k==='lead'&&!track.demo&&!track.guide?'Assente':$(k).value+'%';
+   track[k]=Number($(k).value);
+   if(source?.gain[k])source.gain[k].gain.setTargetAtTime(track[k]/100,ctx.currentTime,.015)
+ }
+}
+$('base').oninput=$('lead').oninput=sliders;
+function syncControls(){
+ const rec=Boolean(source?.rec),waiting=source?.at===undefined&&!!source,active=!!source;
+ document.body.classList.toggle('live',rec&&!waiting);
+ $('state').textContent=waiting?'Preparazione':rec?'Registrazione':staging?'Sincronizza':active?'Ascolto':'Pronto';
+ $('playText').textContent=active&&!rec?'Pausa':position>from+.02&&position<to?'Riprendi':'Ascolta';
+ $('playIcon').setAttribute('href',active&&!rec?'#i-pause':'#i-play');
+ $('recIcon').setAttribute('href',rec?'#i-stop':'#i-mic');
+ $('recText').textContent=rec?(waiting?'Annulla':'Stop'):'Registra';
+ $('level').hidden=!rec||waiting;
+ $('rec').disabled=!!staging||busy;
+ for(const id of ['bookOpen','restart','seek','loop','open','edit','from','to','cut','ticks','saveProject','help'])$(id).disabled=rec||!!staging||busy;
+ $('play').disabled=rec||busy;$('sync').disabled=rec||!track.cues.some(c=>c.line)||busy;
+ $('saveLrc').disabled=!!staging||!track.cues.length||busy;
+ $('stamp').hidden=!staging;$('sync').textContent=staging?'Annulla':'Segna a tempo';
+ for(const b of presets)b.disabled=rec||!!staging||busy;
+ for(const b of document.querySelectorAll('#lines button'))b.disabled=rec||!!staging;
+}
+function renderLines(){
+ const box=$('lines');box.replaceChildren();focused=-1;
+ $('lyricHelp').textContent=!track.cues.length?'Aggiungi i versi con Modifica.':track.estimated?'Tempi stimati. Premi Segna a tempo e batti gli ingressi.':'Scegli un verso per ripartire da lì.';
+ for(const [i,c] of track.cues.entries()){
+  const b=document.createElement('button'),t=document.createElement('time');t.textContent=clock(c.t);
+  b.append(t,c.line||'Strumentale');
+  b.onclick=()=>{if(source?.rec||staging)return;stop('pause');setRange(Math.max(0,c.t-1.6),track.duration);play(false)};
+  box.append(b)
+ }
+}
+function draw(t,pre=0){
+ position=clamp(t,from,to);
+ const p=(position-from)/(to-from),c=track.cues;
+ let i=-1;while(i<c.length-1&&c[i+1].t<=position)i++;
+ let current=c[i],next=c[i+1],before=c[i-1];
+ const wait=!current?.line&&!!next;
+ let title=current?.line||'Strumentale',above=before?.line||'',below=next?.line||'',start=current?.t||0,stopAt=next?.t??track.duration;
+ let label=track.estimated?'Tempi stimati':i<0?'Introduzione':current.line?'Verso '+(i+1)+' / '+c.length:'Strumentale';
+ if(!c.length){title='Segui la base';label='Strumentale';above='';below='Aggiungi i versi in Testo'}
+ else if(wait){title=next.line;above='Entra tra '+Math.ceil(next.t-position)+' s';below=c[i+2]?.line||''}
+ if(staging){
+  const k=staging.taps.length;above='Segna il verso '+(k+1)+' di '+staging.lines.length;title=staging.lines[k];below=staging.lines[k+1]||'';label='Ascolta e tocca';
+  $('stamp').textContent='Segna il verso '+(k+1);
+ }
+ if(pre>0){above='Preparati · '+Math.ceil(pre*track.bpm/60);label='Conteggio'}
+ $('part').textContent=label;$('line').textContent=title;$('line').classList.toggle('long',title.length>54);
+ $('prev').textContent=above;$('next').textContent=below;document.body.classList.toggle('waiting',wait||pre>0||!!staging);
+ const row=staging?staging.taps.length:wait?i+1:i;
+ if(row!==focused){
+  const box=$('lines'),b=box.children[row];box.children[focused]?.classList.remove('on');b?.classList.add('on');focused=row;
+  if(b&&!$('lyrics').hidden)box.scrollTop=Math.max(0,b.offsetTop-box.offsetTop-box.clientHeight*.38);
+ }
+ $('linebar').style.width=100*clamp((position-start)/Math.max(stopAt-start,.001),0,1)+'%';
+ $('t1').setAttribute('offset',p);$('t2').setAttribute('offset',p);$('cursor').style.left=(100*p)+'%';
+ $('elapsed').textContent=clock(position);$('seek').value=position;$('seek').setAttribute('aria-valuetext',clock(position));
+}
+function waveform(){
+ let d='',buf=track.tracks?.[0],x=buf?.getChannelData(0),scale=buf?.sampleRate||0;
+ for(let i=0;i<180;i++){
+  const start=Math.floor((from+(to-from)*i/180)*scale),end=Math.floor((from+(to-from)*(i+1)/180)*scale);
+  let peak=0;
+  if(x)for(let k=start;k<end;k+=Math.max(1,Math.floor((end-start)/250)))peak=Math.max(peak,Math.abs(x[k]||0));
+  else peak=.17+.32*Math.sin(i*.27)**2+.31*Math.cos(i*.77)**2+.17*Math.sin(i*.11)**2;
+  const h=3+Math.min(51,peak*54);
+  d+='M'+(2+i*4)+' '+(30-h/2)+'v'+h;
+ }
+ $('bars').setAttribute('d',d)
+}
+function setRange(a,b){
+ if(!Number.isFinite(a)||!Number.isFinite(b)||a<0||b-a<.25||b>track.duration+.02)throw Error('Indica un inizio e una fine nel brano, per esempio 0:12 e 0:32.');
+ from=a;to=Math.min(b,track.duration);
+ $('from').value=clock(from,true);$('to').value=clock(to,true);$('end').textContent=clock(Math.round(to));
+ $('seek').min=from;$('seek').max=to;
+ const full=from===0&&Math.abs(to-track.duration)<.01;
+ $('center').textContent=full?'Brano intero':'Tratto · '+clock(Math.round(to-from));
+ for(const btn of presets)btn.setAttribute('aria-pressed',String(full?btn.dataset.secs==='0':Math.abs(+btn.dataset.secs-(to-from))<.01));
+ waveform();draw(from);syncControls()
+}
+function mount(next){
+ track=next;
+ window.DgrmBook?.mount(next);
+ $('song').textContent=next.title;$('song').title=next.title;
+ $('origin').textContent=(next.demo?'Demo originale':'Brano locale')+' · '+next.bpm+' BPM';
+ $('base').value=next.base;$('lead').value=next.lead;
+ $('guideName').textContent=next.demo?'Melodia guida':'Voce guida';$('lead').disabled=!next.demo&&!next.guide;
+ $('ticks').checked=next.ticks!==false;sliders();renderLines();setRange(0,track.duration);
+ if(Number.isFinite(next.from)&&Number.isFinite(next.to)&&next.from>=0&&next.to-next.from>=.25&&next.to<=track.duration+.02)setRange(next.from,next.to);
+ show('mix');
+}
+function choose(a,b){
+ if(source?.rec||staging||busy)throw Error('Termina prima la prova.');
+ stop('pause');quiet();setRange(a,b);tell('Selezione pronta. Registra riparte da '+clock(from,true)+'.')
+}
+$('cut').onclick=()=>{try{choose(seconds($('from').value),seconds($('to').value))}catch(e){tell(e.message)}};
+for(const b of presets)b.onclick=()=>{
+ const span=+b.dataset.secs,d=track.duration,a=span?clamp(position,0,Math.max(0,d-span)):0;
+ choose(a,span?Math.min(d,a+span):d)
+};
+$('loop').onclick=()=>{repeat=!repeat;$('loop').setAttribute('aria-pressed',String(repeat));tell(repeat?'L’ascolto si ripete. Ogni registrazione termina dopo una prova.':'Ripetizione disattivata.')};
+$('restart').onclick=()=>{const go=!!source;stop('pause');draw(from);syncControls();if(go)play(false)};
+$('seek').oninput=e=>{const t=+e.target.value;resumeSeek=resumeSeek||!!source;stop('pause');draw(t);syncControls()};
+$('seek').onchange=()=>{if(resumeSeek)play(false);resumeSeek=false};
+function audioContext(){
+ if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
+ return ctx
+}
+async function decode(file){
+ if(!file?.size||file.size>Music.maxBytes)throw Error('Scegli un file audio da 1 byte a 120 MB.');
+ let buf;
+ try{buf=await audioContext().decodeAudioData(await file.arrayBuffer())}
+ catch{throw Error('Il browser non legge questo audio. Prova con un MP3 o un WAV.')}
+ if(buf.duration<.5||buf.duration>900)throw Error('Scegli un brano tra mezzo secondo e 15 minuti.');
+ return buf
+}
+function picked(f){
+ if(!f)return;file=f;$('chosen').textContent=f.name;
+ $('more').hidden=$('lyricInput').hidden=/\.dgrm$/i.test(f.name);$('error').textContent=''
+}
+function dialog(edit){
+ if(source?.rec||staging)return;
+ if(!edit&&window.DgrmBook?.unsaved()&&!confirm('Hai appunti non salvati. Vuoi cambiare brano senza conservarli?'))return;
+ stop('pause');quiet();editing=edit;file=null;
+ $('entry').hidden=edit;$('more').hidden=false;$('lyricInput').hidden=false;
+ $('heading').textContent=edit?'Modifica testo':'Apri un brano';
+ $('apply').textContent=edit?'Applica':'Apri nello studio';$('demo').hidden=edit;
+ $('text').value=edit?(track.estimated?track.cues.map(c=>c.line).join('\n'):lrc(track.cues)):'';
+ $('bpm').value=edit?track.bpm:120;$('error').textContent='';$('chosen').textContent='Scegli la base o un progetto';
+ for(const key of ['audio','guide','wordsFile'])$(key).value='';
+ $('importer').showModal()
+}
+$('drop').ondragover=e=>e.preventDefault();
+$('drop').ondrop=e=>{e.preventDefault();picked(e.dataTransfer.files[0])};
+$('audio').onchange=e=>picked(e.target.files[0]);
+$('wordsFile').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ if(f.size>320000){$('error').textContent='Testo troppo lungo.';return}
+ $('text').value=await f.text();$('error').textContent=''
+};
+$('open').onclick=()=>dialog(false);$('edit').onclick=()=>dialog(true);
+$('help').onclick=()=>$('manual').showModal();
+document.querySelectorAll('.close').forEach(b=>b.onclick=()=>{if(!busy)b.closest('dialog').close()});
+$('importer').oncancel=e=>{if(busy)e.preventDefault()};
+$('demo').onclick=()=>{mount(demo());$('importer').close();tell('Demo pronta. Premi Ascolta per cominciare.')};
+$('apply').onclick=async()=>{
+ if(busy)return;
+ busy=true;$('apply').disabled=$('demo').disabled=true;$('error').textContent='Preparo il brano…';
+ try{
+  let bpm=+$('bpm').value,lyrics=$('text').value;
+  if(!editing&&!file)throw Error('Scegli una base o un progetto .dgrm.');
+  if(!editing&&/\.dgrm$/i.test(file.name)){
+   const {meta,back,lead}=await unpack(file),d=meta.demo===true;
+   const tracks=d?null:[await decode(back),lead?await decode(lead):null],duration=d?36:tracks[0].duration;
+   const data=parse(meta.lyrics,duration),volume=v=>Number.isFinite(v)?clamp(v,0,100):75;
+   mount({title:meta.title||'Il mio brano',demo:d,bpm:meta.bpm,duration,tracks,back,guide:lead,base:volume(meta.base),lead:volume(meta.lead),...data,estimated:data.estimated||meta.estimated===true,from:meta.from,to:meta.to,ticks:meta.ticks});
+  }else{
+   if(!Number.isFinite(bpm)||bpm<40||bpm>240)throw Error('Indica un tempo tra 40 e 240 BPM.');
+   if(editing){
+    const changes=parse(lyrics,track.duration);
+    Object.assign(track,changes,{bpm});window.DgrmBook?.updated();$('origin').textContent=(track.demo?'Demo originale':'Brano locale')+' · '+bpm+' BPM';
+    renderLines();draw(position);show('lyrics')
+   }else{
+    const back=file,guide=$('guide').files[0]||null,baseBuffer=await decode(back),duration=baseBuffer.duration;
+    const data=parse(lyrics,duration),tracks=[baseBuffer,guide?await decode(guide):null];
+    mount({title:back.name.replace(/\.[^.]*$/,'').slice(0,180)||'Il mio brano',demo:false,tracks,back,guide,duration,bpm,base:75,lead:guide?55:0,...data});
+   }
+  }
+  $('importer').close();file=null;
+  tell(track.estimated?'Tempi stimati. In Testo scegli Segna a tempo per sincronizzare i versi.':track.tracks?.[1]&&Math.abs(track.tracks[1].duration-track.duration)>1?'La guida ha una durata diversa. Parte insieme alla base e termina al più tardi con il brano.':'Brano pronto. Premi Ascolta oppure Registra.')
+ }catch(err){$('error').textContent=err instanceof SyntaxError?'Il file di progetto è danneggiato.':err.message}
+ finally{busy=false;$('apply').disabled=$('demo').disabled=false;syncControls()}
+};
+$('saveProject').onclick=()=>{
+ const {title,bpm,base,lead,demo,estimated,cues,back,guide}=track;
+ try{save(pack({title,bpm,base,lead,demo,estimated,lyrics:lrc(cues),from,to,ticks:$('ticks').checked},back,guide),nameOf(title)+'.dgrm');
+ tell('Il progetto contiene musica, testo e impostazioni. Salva le prese WAV separatamente.')}
+ catch(e){tell(e.message)}
+};
+$('saveLrc').onclick=()=>save(new Blob([lrc(track.cues)],{type:'text/plain;charset=utf-8'}),nameOf(track.title)+'.lrc');
+function stamp(){
+ if(!staging||!source||source.at===undefined||ctx.currentTime<source.at)return;
+ const t=Math.max(0,ctx.currentTime-source.at+source.start-(ctx.outputLatency||0));
+ if(t>=to||t-(staging.taps.at(-1)?.t??-1)<.12)return;
+ staging.taps.push({t:Math.round(t*100)/100,line:staging.lines[staging.taps.length]});
+ if(staging.taps.length===staging.lines.length){
+  track.cues=staging.taps;track.estimated=false;staging=null;window.DgrmBook?.updated();
+  stop('pause');renderLines();draw(from);syncControls();tell('Versi sincronizzati. Riascolta e salva il progetto o il testo LRC.')
+ }else draw(position)
+}
+function cancelSync(){
+ staging=null;stop('pause');renderLines();draw(from);syncControls();tell('Sincronizzazione annullata. I tempi precedenti sono rimasti invariati.')
+}
+$('sync').onclick=()=>{
+ if(staging){cancelSync();return}
+ stop('pause');setRange(0,track.duration);
+ staging={lines:track.cues.filter(c=>c.line).map(c=>c.line),taps:[]};
+ $('lyricHelp').textContent='Premi il pulsante arancione o la barra spaziatrice a ogni ingresso.';
+ $('stamp').hidden=false;draw(0);play(false)
+};
+$('stamp').onclick=stamp;
+document.addEventListener('keydown',e=>{
+ if(e.code==='Space'&&staging&&!e.repeat&&!$('manual').open){e.preventDefault();stamp()}
+});
+function createTake(s,t){
+ const rate=ctx.sampleRate,n=Math.min(s.raw.length,Math.round(t*rate));
+ let dry=s.raw.slice(0,n),peak=0;for(let i=0;i<n;i++)peak=Math.max(peak,Math.abs(dry[i]));
+ if(!n||peak<.00005){tell('Non sento il microfono. Controlla la sorgente audio e riprova.');return}
+ const id=++number,base=s.back,offset=Math.round(s.start*rate),name=nameOf(s.title)+'-'+id;
+ const el=document.createElement('article');el.className='take';
+ el.innerHTML='<h3></h3><small></small><audio controls preload="metadata" aria-label="Solo voce"></audio><div class="row"><a class="download">Voce WAV</a><button class="small blend">Con la base</button><button class="quiet small remove">Rimuovi</button></div>';
+ el.querySelector('h3').textContent='Presa '+id+' · '+s.title;
+ el.querySelector('small').textContent=clock(s.start,true)+' – '+clock(s.start+t,true)+' · Solo voce'+(peak>.985?' · Segnale alto, allontanati dal microfono.':'');
+ const voice=url(wav(dry,rate)),a=el.querySelector('a');
+ el.querySelector('audio').src=voice;a.href=voice;a.download=name+'-voce.wav';saved.add(id);a.onclick=()=>saved.delete(id);
+ let mixURL=null;
+ const blend=el.querySelector('.blend');
+ blend.onclick=()=>{
+  if(source?.rec||staging)return;
+  stop('pause');quiet();const mix=new Float32Array(n),gain=Math.min(14,.79/peak);
+  const left=base.getChannelData(0),right=base.getChannelData(Math.min(1,base.numberOfChannels-1));
+  for(let i=0;i<n;i++)mix[i]=.97*Math.tanh(gain*dry[i]+s.volume*.5*((left[i+offset]||0)+(right[i+offset]||0)));
+  const block=document.createElement('div');block.innerHTML='<small>Voce con base</small><audio controls aria-label="Voce con base"></audio><a class="download">Mix WAV</a>';
+  mixURL=url(wav(mix,rate));block.querySelector('audio').src=mixURL;block.querySelector('a').href=mixURL;block.querySelector('a').download=name+'-mix.wav';
+  el.append(block);blend.hidden=true;block.querySelector('audio').play().catch(()=>{})
+ };
+ window.DgrmBook?.take(el,dry,rate,name);
+ const remove=el.querySelector('.remove');
+ remove.onclick=()=>{
+  if(remove.textContent!=='Conferma'){remove.textContent='Conferma';setTimeout(()=>{remove.textContent='Rimuovi'},4500);return}
+  el.querySelectorAll('audio').forEach(p=>p.pause());release(voice);release(mixURL);el.dispatchEvent?.(new Event('discard'));saved.delete(id);el.remove();$('count').textContent=String($('list').childElementCount);
+  if(!$('list').childElementCount)$('aboutTakes').textContent='Nessuna registrazione in questa sessione.'
+ };
+ $('list').prepend(el);$('list').scrollTop=0;$('count').textContent=String($('list').childElementCount);
+ $('aboutTakes').textContent='Salva il WAV della voce prima di uscire. Il mix aggiunge la base senza la guida.';
+ show('takes');tell('Presa pronta. Salva la voce in WAV prima di chiudere.');$('takes').scrollIntoView?.({block:'nearest',behavior:'smooth'})
+}
+function stop(reason='stop'){
+ const s=source;if(!s)return;source=null;clearTimeout(s.timer);cancelAnimationFrame(s.animation);
+ stopMic(s.stream);if(s.proc)s.proc.onaudioprocess=null;
+ for(const n of s.nodes){try{n.stop?.()}catch{}try{n.disconnect()}catch{}}
+ const t=s.at===undefined?0:reason==='end'?s.length:clamp(ctx.currentTime-s.at,0,s.length);
+ if(reason==='end'&&staging){staging=null;renderLines();tell('Mancava qualche verso. Riprova da Segna a tempo.')}
+ draw(reason==='end'||s.rec?from:s.start+t);syncControls();
+ if(reason==='abort')return;
+ if(s.rec){
+   if(s.raw&&t>.35)createTake(s,t);else tell('Prova interrotta. Premi Registra quando sei pronto.')
+ }else if(reason==='end'&&!s.sync&&repeat)play(false);
+ else if(reason==='end'&&!s.sync)tell('Fine della parte. Puoi registrare o riascoltare.')
+}
+function setupMic(s){
+ const rate=ctx.sampleRate,input=ctx.createMediaStreamSource(s.stream),node=s.proc=ctx.createScriptProcessor(1024,1,1);
+ s.raw=new Float32Array(Math.ceil(s.length*rate));s.nodes.push(input,node);
+ const mic=s.stream.getAudioTracks()[0];
+ const lag=clamp((ctx.baseLatency||0)+(ctx.outputLatency||0)+(mic?.getSettings?.().latency||0),0,.22);
+ node.onaudioprocess=e=>{
+  e.outputBuffer.getChannelData(0).fill(0);
+  if(source!==s||s.at===undefined)return;
+  const x=e.inputBuffer.getChannelData(0),block=x.length/rate;
+  const time=Number.isFinite(e.playbackTime)&&e.playbackTime>0?e.playbackTime-2*block:ctx.currentTime-block;
+  const offset=Math.round((time-s.at-lag)*rate);
+  let pk=0;for(let i=0;i<x.length;i++){if(offset+i>=0&&offset+i<s.raw.length)s.raw[offset+i]=x[i];pk=Math.max(pk,Math.abs(x[i]))}
+  const signal=$('level').firstElementChild;signal.style.width=Math.min(100,148*Math.sqrt(pk))+'%';signal.style.background=pk>.975?'#fa5143':'#abdf9c';
+ };
+ input.connect(node);node.connect(ctx.destination);
+ mic.onended=()=>{if(source===s)stop()}
+}
+function countIn(s,beat){
+ for(let k=4;k>0;k--){
+  const begin=s.at-k*beat,o=ctx.createOscillator(),g=ctx.createGain();s.nodes.push(o,g);o.frequency.value=k===4?1150:800;
+  g.gain.setValueAtTime(.0001,begin);g.gain.linearRampToValueAtTime(.13,begin+.002);g.gain.exponentialRampToValueAtTime(.0001,begin+.084);
+  o.connect(g);g.connect(ctx.destination);o.start(begin);o.stop(begin+.09)
+ }
+}
+async function play(rec){
+ if(source||busy||rec&&staging)return;
+ quiet();const start=rec||position>=to-.025?from:position;
+ const s=source={rec,start,length:to-start,sync:!!staging,gain:{},nodes:[],title:track.title,volume:track.base/100};
+ syncControls();tell(rec?'Autorizza il microfono per registrare.':'Preparo la musica…');
+ try{
+  await audioContext().resume();if(source!==s)return;
+  if(!track.tracks){track.tracks=Music.demo(ctx);waveform()}
+  s.back=track.tracks[0];
+  if(rec){
+   if(!navigator.mediaDevices?.getUserMedia||!ctx.createScriptProcessor)throw Error('mic');
+   s.stream=await navigator.mediaDevices.getUserMedia({video:false,audio:{echoCancellation:false,autoGainControl:false,noiseSuppression:false,channelCount:1}});
+   if(source!==s){stopMic(s.stream);return}
+   setupMic(s)
+  }
+  const beat=60/track.bpm,pre=rec&&$('ticks').checked?4*beat:0;
+  s.at=ctx.currentTime+.12+pre;
+  track.tracks.forEach((buffer,i)=>{
+   if(!buffer||s.start>=buffer.duration)return;
+   const channel=i?'lead':'base',a=ctx.createBufferSource(),g=s.gain[channel]=ctx.createGain();
+   s.nodes.push(a,g);a.buffer=buffer;g.gain.value=track[channel]/100;
+   a.connect(g);g.connect(ctx.destination);a.start(s.at,start,Math.min(s.length,buffer.duration-start));
+  });
+  if(pre)countIn(s,beat);
+  syncControls();
+  tell(rec?'Canta in cuffia. Stop salva la prova nella scheda Prese.':staging?'Premi Segna il verso quando entra la frase.':'Puoi regolare il mixer mentre ascolti. Registra riparte dall’inizio della selezione.');
+  const tick=()=>{
+   if(source!==s)return;
+   const t=ctx.currentTime-s.at;draw(start+Math.max(0,t),Math.min(pre,Math.max(0,-t)));
+   if(t>=s.length+(rec ? .29 : .01))stop('end');else s.animation=requestAnimationFrame(tick)
+  };
+  s.timer=setTimeout(()=>{if(source===s)stop('end')},(pre+s.length+.68)*1000);tick()
+ }catch(err){
+  if(source!==s)return;
+  if(staging){staging=null;renderLines()}
+  stop('abort');tell(rec?'Microfono non disponibile. Apri la pagina in Safari o Chrome, consenti il microfono e riprova.':'Non riesco ad avviare l’audio. Riprova nel browser aggiornato.')
+ }
+}
+$('play').onclick=()=>source?stop('pause'):play(false);
+$('rec').onclick=()=>{if(source?.rec)stop();else{stop('pause');play(true)}};
+document.addEventListener('play',e=>{
+ if(e.target.tagName!=='AUDIO')return;
+ if(source?.rec||staging){e.target.pause();return}
+ stop('pause');document.querySelectorAll('audio').forEach(x=>{if(x!==e.target)x.pause()})
+},true);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&source?.rec)stop()});
+window.addEventListener('beforeunload',event=>{if(saved.size||source?.rec){event.preventDefault();event.returnValue=''}});
+window.addEventListener('pagehide',()=>{stop('abort');quiet()});
+mount(demo());
+
+// Gli assistenti possono solo preparare un intervallo visibile. Nessun accesso ai file o al microfono.
+let toolsLife;
+function register(){
+ if(typeof document.modelContext?.registerTool!=='function'||toolsLife)return;
+ toolsLife=new AbortController();
+ const tool={
+  name:'dgrm_prepara_prova',title:'Prepara una parte da cantare',
+  description:'Seleziona in secondi un tratto del brano aperto e imposta il volume della guida, senza riprodurre o registrare.',
+  inputSchema:{type:'object',properties:{inizio:{type:'number',minimum:0},fine:{type:'number',exclusiveMinimum:0},guida:{type:'integer',minimum:0,maximum:100}},required:['inizio','fine'],additionalProperties:false},
+  execute(input){
+   const {inizio,fine,guida}=input||{};
+   if(source||busy||staging||document.querySelector('dialog[open]'))throw Error('Termina prima l’operazione corrente.');
+   if(!input||Object.keys(input).some(k=>!['inizio','fine','guida'].includes(k))||![inizio,fine].every(Number.isFinite)||inizio<0||fine>track.duration||fine-inizio<.25)throw Error('Intervallo non valido.');
+   if(guida!==undefined&&(!Number.isInteger(guida)||guida<0||guida>100))throw Error('Volume non valido.');
+   choose(inizio,fine);show('mix');
+   if(guida!==undefined&&!$('lead').disabled){$('lead').value=guida;sliders()}
+   return {inizio:from,fine:to,guida:track.lead}
+  }
+ };
+ try{Promise.resolve(document.modelContext.registerTool(tool,{signal:toolsLife.signal})).catch(()=>{})}catch{}
+}
+window.addEventListener('pagehide',()=>{toolsLife?.abort();toolsLife=null});window.addEventListener('pageshow',register);register();
