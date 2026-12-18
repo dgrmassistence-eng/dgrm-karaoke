@@ -225,6 +225,39 @@ const Music = (() => {
       zona:enough?[name(quantile(notes,.15)),name(quantile(notes,.85))]:null,
       centroSpettraleHz:enough?Math.round(quantile(centers,.5)):null,scartoMs:lag,consiglio:tip}
   }
+  // Le prese sono ordinate dall'originale all'ultima correzione.
+  function layout(takes,rate,length){
+    const clips=[],ranges=[];
+    for(const take of takes){
+      const start=Math.round(take.start*rate);
+      if(!Number.isSafeInteger(start)||start<0||start>=length||!take.dry?.length)continue;
+      const end=Math.min(length,start+take.dry.length);
+      clips.push({start,end,dry:take.dry});
+      ranges.push([start,end])
+    }
+    const merged=[];
+    for(const [a,b] of ranges.sort((x,y)=>x[0]-y[0])){
+      const last=merged[merged.length-1];
+      if(last&&a<=last[1])last[1]=Math.max(last[1],b);
+      else merged.push([a,b])
+    }
+    return {clips,merged,rate,length,covered:merged.reduce((n,[a,b])=>n+b-a,0)}
+  }
+  function assemble({clips,length,rate}){
+    const voice=new Float32Array(length);
+    for(const {start,end,dry} of clips){
+      // Solo i bordi interni sfumano per 6 ms. Gli originali rimangono intatti.
+      const size=end-start,fade=Math.min(Math.round(rate*.006),Math.floor(size/2));
+      const left=start?fade:0,right=end<length?fade:0;
+      voice.set(dry.subarray(left,size-right),start+left);
+      for(let j=0;j<fade;j++){
+        const weight=(j+1)/(fade+1);
+        if(left)voice[start+j]+=(dry[j]-voice[start+j])*weight;
+        if(right)voice[end-j-1]+=(dry[size-j-1]-voice[end-j-1])*weight
+      }
+    }
+    return voice
+  }
   // Mix PCM stereo. Nessun allineamento forzato. Il WAV asciutto rimane separato.
   function voiceMix(dry,rate,base,start,volume,report){
     const offset=Math.round(start*rate),left=base.getChannelData(0),right=base.getChannelData(Math.min(1,base.numberOfChannels-1));
@@ -336,7 +369,7 @@ const Music = (() => {
     for(let i=0;i<n;i++){bed[i]=Math.tanh(bed[i]*1.18)*.88;mel[i]+=(i>r*.22?mel[i-Math.floor(r*.22)]*.12:0)}
     return tracks;
   }
-  return {clock,seconds,parse,lrc,clamp,wav,pack,unpack,demo,demoText,maxBytes,phrase,noteName,example,analyzeVoice,voiceMix};
+  return {clock,seconds,parse,lrc,clamp,wav,pack,unpack,demo,demoText,maxBytes,phrase,noteName,example,analyzeVoice,voiceMix,layout,assemble};
 })();
 if(typeof module!=='undefined') module.exports=Music;
 // Scegli una finestra continua sulla base dell'attività, senza intonare o trasformare la voce.
@@ -350,17 +383,13 @@ function voiceWindow(x,rate) {
   power[j]=Math.sqrt(sum*4/step);peak=Math.max(peak,power[j])
  }
  if(peak<.00005)return null;
- const floor=Math.max(.00005,peak*.055),a=power.findIndex(p=>p>=floor);
- let b=n;while(b>a&&power[b-1]<floor)b--;
- const span=Math.min(x.length,rate*60,Math.max(rate*15,(b-a+6)*step));
- let start=Music.clamp((a-3)*step,0,x.length-span);
- if(span===rate*60&&n>600){
-  let sum=0,best=-1;
-  for(let i=0;i<n;i++){
-   sum+=Math.min(1,power[i]/floor);
-   if(i>=600)sum-=Math.min(1,power[i-600]/floor);
-   if(i>=599&&sum>best){best=sum;start=Math.min(x.length-span,(i-599)*step)}
-  }
+ if(x.length<=rate*240)return {start:0,end:x.length};
+ const floor=Math.max(.00005,peak*.055),span=rate*120,frames=Math.round(span/step);
+ let sum=0,best=-1,start=0;
+ for(let i=0;i<n;i++){
+  sum+=Math.min(1,power[i]/floor);
+  if(i>=frames)sum-=Math.min(1,power[i-frames]/floor);
+  if(i>=frames-1&&sum>best){best=sum;start=Math.min(x.length-span,(i-frames+1)*step)}
  }
  return {start,end:start+span}
 }

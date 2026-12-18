@@ -74,14 +74,15 @@ test('Importazione, cronologia di un testo e correzione con due tocchi',async()=
  run('staging={lines:["Uno","Due"],taps:[]}');await run('play(false)');run('ctx.currentTime=source.at+1.5;stamp();ctx.currentTime=source.at+4.6;stamp()');
  assert.equal(run('track.cues[1].t'),4.6);assert.equal(run('track.estimated'),false);assert.equal(stats.mic,0)
 });
-test('L’estratto per Suno usa fra 15 e 60 secondi del solo microfono',()=>{
- const x=new Float32Array(160000);
- assert.equal(M.voiceWindow(x,1000),null);
+test('Voices conserva da 15 s a 4 min, compresi attacchi e respiri, e propone 2 min oltre il limite',()=>{
+ assert.equal(M.voiceWindow(new Float32Array(15000),1000),null);
  assert.equal(M.voiceWindow(new Float32Array(14999).fill(.1),1000),null);
- x.fill(.3,34000,54000);
- const a=M.voiceWindow(x,1000);assert(a.start<=34000&&a.end>=54000&&a.end-a.start<=60000);
- x.fill(.3,34000,137000);
- const b=M.voiceWindow(x,1000);assert.equal(b.end-b.start,60000);assert(b.start>=34000);
+ for(const length of [15000,151800,240000]){
+  const x=new Float32Array(length);x.fill(.3,5000,13500);
+  assert.deepEqual(M.voiceWindow(x,1000),{start:0,end:length})
+ }
+ const x=new Float32Array(280000);x.fill(.3,133000,253000);
+ assert.deepEqual(M.voiceWindow(x,1000),{start:133000,end:253000})
 });
 test('La scorciatoia ChatGPT propone solo parametri musicali e non attiva la voce',()=>{
  const {run,ids,stats}=studio('#chatgpt');
@@ -219,4 +220,80 @@ test('Cambio presa, eliminazione e registrazione bloccano gli accessi precedenti
  await assert.rejects(token.execute({azione:'analisi'}));
  await first.querySelector('.agentTake').onclick();const another=dom.tool;
  await run('play(true)');await assert.rejects(another.execute({azione:'analisi'}));run('stop()')
+});
+test('Montaggio con sostituzione locale, dissolvenza, intervalli sovrapposti, buchi e fine brano',()=>{
+ const first={start:0,dry:new Float32Array(2000).fill(.25)},copy=first.dry.slice();
+ const other={start:.5,dry:new Float32Array(500).fill(-.5)};
+ const last={start:2.5,dry:new Float32Array(1000).fill(.75)};
+ const plan=M.layout([first,other,last],1000,3000);
+ assert.equal(plan.covered,2500);assert.deepEqual(plan.merged,[[0,2000],[2500,3000]]);
+ const out=M.assemble(plan);
+ assert.equal(out[499],.25);assert(out[500]<.25&&out[500]>-.5);
+ assert.equal(out[506],-.5);assert.equal(out[988],-.5);
+ assert(out[999]>.1);assert.equal(out[1000],.25);assert.equal(out[2300],0);
+ assert.equal(out[2999],.75);assert.deepEqual(first.dry,copy);
+ assert.deepEqual(M.assemble(M.layout([first],1000,2000)),copy);
+ assert.equal(M.assemble(M.layout([first,{start:0,dry:new Float32Array(2000)}],1000,2000)).some(Boolean),false)
+});
+test('Ascolta tutto riparte da zero, mantiene il mixer, disattiva la ripetizione e lascia spento il microfono',async()=>{
+ const {run,ids,stats}=studio();
+ run("choose(12,21);$('lead').value=20;sliders();$('loop').click()");
+ await ids.allSong.onclick();
+ assert.equal(run('from'),0);assert.equal(run('to'),36);assert.equal(run('repeat'),false);
+ assert.equal(run('source.gain.lead.gain.value'),.2);assert.equal(stats.mic,0);
+ assert.equal(stats.starts[0][1],0);assert.equal(stats.starts[0][2],36);run('stop()');
+ await run('play(true)');assert(ids.allSong.disabled);ids.allSong.click();assert(run('source.rec'));run('stop()')
+});
+test('Prese e mix separati, WAV voce mono corretta, base intera stereo, revoca e cambio brano',async()=>{
+ const {run,ids,stats,dom}=studio();
+ await run('useExistingVoice(null)');assert(ids.fullSong.hidden);
+ run(`track.tracks=Music.demo(ctx);
+ const insert=(start,t,v)=>createTake({start,raw:new Float32Array(12000*t).fill(v),back:track.tracks[0],volume:.75,title:track.title},t);
+ insert(0,36,.25)`);
+ assert.equal(ids.coverage.textContent,'1 presa · Brano completo');
+ ids.listenMix.click();assert.equal(stats.blobs.length,4);assert.equal(run('whole'),null);
+ run('insert(8,3,-.25)');ids.listenMix.click();
+ assert.equal(ids.coverage.textContent,'2 prese · Brano completo');
+ assert.equal(stats.blobs.length,8);assert.equal(stats.blobs[7].size,44+36*12000*4);
+ const dry=Buffer.from(await stats.blobs[6].arrayBuffer());
+ assert.equal(dry.length,44+36*12000*2);
+ for(const [second,v] of [[5,8192],[9,-8192],[11,8192]])assert.equal(dry.readInt16LE(44+second*12000*2),v);
+ const mix=ids.compilation.children[0];await mix.querySelector('.agentTake').onclick();
+ const token=dom.tool;assert.equal((await token.execute({azione:'analisi'})).byte,dry.length);
+ const check=ids.list.children[0].querySelector('.composeCheck');
+ check.checked=false;check.onchange();assert.equal(run('whole'),null);
+ await assert.rejects(token.execute({azione:'analisi'}));
+ ids.listenMix.click();assert.equal(stats.blobs.length,8);
+ check.checked=true;check.onchange();ids.listenMix.click();
+ run('mount(demo())');assert(ids.fullSong.hidden);assert.equal(run('clips.length'),0);
+ assert.equal(run('whole'),null);assert.equal(stats.mic,0);
+ assert(ids.list.children[0].querySelector('.useTake').hidden);
+});
+test('Una presa del quaderno ritrova il tempo iniziale indipendentemente dalla selezione',async()=>{
+ const {run,ids,stats}=studio();
+ run(`audioContext();ctx.decodeAudioData=async()=>{const b=ctx.createBuffer(1,60000);b.getChannelData(0).fill(.25);return b};choose(0,2)`);
+ await run('useExistingVoice(new Blob(["wav"]),17.35)');
+ assert.equal(run('clips[0].start'),17.35);assert.equal(run('clips[0].dry.length'),60000);
+ assert.equal(ids.ranges.textContent,'0:17.35 – 0:22.35');
+ assert.equal(run('from'),0);assert.equal(run('to'),2);assert.equal(stats.mic,0);
+ ids.listenMix.click();assert.equal(stats.blobs[2].size,44+12000*36*2);
+ const dry=Buffer.from(await stats.blobs[2].arrayBuffer());
+ assert.equal(dry.readInt16LE(44+2*12000*17),0);assert.equal(dry.readInt16LE(44+2*12000*19),8192)
+});
+test('Il quaderno conserva la posizione. Il silenzio aggiunto al mix non allunga la prova per Voices',async()=>{
+ const {run,ids,stats}=studio();
+ run('const voiceWindow=Music.voiceWindow');
+ run(fs.readFileSync(__dirname+'/quaderno.js','utf8'));
+ run(`audioContext();track.tracks=Music.demo(ctx);
+ const add=(start,t)=>createTake({start,raw:new Float32Array(t*ctx.sampleRate).fill(.25),title:track.title,back:track.tracks[0],volume:.75},t);
+ add(4.5,8)`);
+ const fileButtons=el=>el.querySelector('.takeFiles').children;
+ const suno=el=>fileButtons(el).find(b=>b.textContent==='Voce per Suno');
+ ids.listenMix.click();assert.equal(suno(ids.compilation.children[0]),undefined);
+ fileButtons(ids.list.children[0]).find(b=>b.textContent==='Nel quaderno').click();
+ assert(ids.book.open);
+ assert(ids.assetList.children[0].children.some(b=>b.textContent==='Usa nel brano · 0:04.50'));
+ ids.book.close();run('add(12.5,9)');ids.listenMix.click();
+ suno(ids.compilation.children[0]).click();assert.equal(stats.blobs.at(-1).size,44+17*12000*2);
+ assert.equal(stats.mic,0)
 });

@@ -85,7 +85,7 @@
     <div class="choices" id="lengths"><button data-secs="0" aria-pressed="true">Tutto</button><button data-secs="20" aria-pressed="false">20 s</button><button data-secs="60" aria-pressed="false">1 min</button></div>
     <div class="bounds"><label>Da <input id="from" inputmode="decimal" aria-label="Inizio in minuti e secondi" value="0:00"></label><label>A <input id="to" inputmode="decimal" aria-label="Fine in minuti e secondi" value="0:36"></label><button id="cut">Applica</button></div>
     <label class="check"><input id="ticks" type="checkbox" checked> Quattro battiti prima di registrare</label>
-    <button id="firstVerse" class="small">Dal primo verso</button>
+    <div class="row tools" id="wholeTools"><button id="allSong" class="small"><svg aria-hidden="true"><use href="#i-play"/></svg>Ascolta tutto</button><button id="firstVerse" class="small">Dal primo verso</button></div>
    </section>
    <section class="panel" id="lyrics" hidden>
     <div class="row apart"><h2>Testo</h2><button class="small" id="edit">Modifica</button></div>
@@ -96,6 +96,13 @@
    </section>
    <section class="panel" id="takes" hidden>
     <h2>Le tue registrazioni</h2><p id="aboutTakes">Registra per ottenere un mix e un’analisi. Dopo il riascolto scegli Voce per ChatGPT.</p>
+    <section id="fullSong" hidden aria-labelledby="wholeTitle">
+     <h3 id="wholeTitle">Il tuo brano intero</h3>
+     <p id="coverage" role="status"></p>
+     <button id="listenMix" class="primary"><svg aria-hidden="true"><use href="#i-play"/></svg>Ascolta il mix intero</button>
+     <details id="parts"><summary>Parti registrate</summary><p id="ranges"></p><small>Se più prese sono attive nello stesso punto, senti l’ultima aggiunta. Togli la spunta per tornare alla precedente. Dove manca una presa senti solo la base.</small></details>
+     <div id="compilation"></div>
+    </section>
     <div id="list"></div>
     <details class="moreTakes"><summary>Importa voce o prova la demo</summary>
      <p>La voce parte dall’inizio della selezione. Il mix copre al massimo la parte selezionata.</p>
@@ -172,7 +179,7 @@
   <textarea id="prompt" rows="6" aria-label="Richiesta da copiare"></textarea>
   <div class="row tools"><button class="primary" id="copy">Copia richiesta</button><a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT</a><a href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">Claude</a></div>
   <h3>La tua voce in Suno</h3>
-  <p>Registra almeno 15 secondi in cuffia. In Prese scegli Voce per Suno. Lo studio estrae fino a un minuto di voce dal microfono. Ascoltalo prima di usarlo. Importa il WAV in Voices e leggi la frase di verifica se richiesta.</p>
+  <p>Registra in cuffia. In Prese scegli Voce per Suno per ascoltare la voce isolata. Da 15 secondi a 4 minuti conserviamo tutta la presa. Per un mix usiamo il tratto continuo più lungo. Oltre i 4 minuti proponiamo 2 minuti consecutivi. Importa il WAV in Voices e scegli fino a 2 minuti di canto pulito. Segui la verifica richiesta da Suno.</p>
   <div class="row tools"><a class="download" href="https://suno.com/create" target="_blank" rel="noopener noreferrer">Apri Suno</a><a href="https://help.suno.com/en/articles/11362369" target="_blank" rel="noopener noreferrer">Guida Voices</a></div>
  </section>
 </dialog>
@@ -183,7 +190,8 @@
  <h3>Ascolta e canta</h3><p>Ascolta la frase della guida. Entra dopo i quattro battiti e segui la parola illuminata. La barra indica quanto tenerla. Le note in alto sono stime della voce guida. Se il testo ha solo i tempi dei versi, le durate delle parole sono approssimative.</p>
  <h3>3. Registra con le cuffie</h3><p>Scegli una parte nel mixer. <b>Registra</b> riparte dall’inizio della selezione. Il microfono si apre solo con la tua autorizzazione. Per sentire il risultato usa <b>Prese</b>. Se il pannello blocca il microfono, apri la stessa pagina nel browser.</p>
  <h3>4. Conserva la prova</h3><p>Scarica i WAV prima di chiudere. Il progetto .dgrm conserva base, eventuale guida, impostazioni e versi sul tuo dispositivo. Scarica le registrazioni separatamente. Il Quaderno salva nel browser solo i progetti che scegli di conservare su questo dispositivo. Il file .dgrm non comprende appunti, chat e allegati del Quaderno.</p>
- <h3>5. Condividi una presa</h3><p>In <b>Prese</b> confronta base e voce sola. <b>Voce per ChatGPT</b> permette agli agenti compatibili collegati a questa pagina di leggere per dieci minuti solo il WAV della voce scelta e le relative misure. Scrivi «ascolta» nella chat. Revoca l’accesso quando vuoi. I dati già letti restano all’assistente. In altri browser usa il menu di condivisione o allega il WAV. La pagina non avvia chat né invia file a Suno.</p>
+ <h3>5. Riascolta il brano intero</h3><p>Da <b>Mixer</b> scegli <b>Ascolta tutto</b> per seguire il testo dall’inizio. Registra una volta tutto il brano. Per rifare un passaggio imposta Da e A, premi Applica e registralo di nuovo. In <b>Prese</b> scegli le prove con <b>Usa nel brano</b>, poi <b>Ascolta il mix intero</b>. Per conservare la voce con il suo punto di partenza usa <b>Nel quaderno</b> e salva il quaderno in questo browser.</p>
+ <h3>6. Condividi una presa</h3><p>In <b>Prese</b> confronta base e voce sola. <b>Voce per ChatGPT</b> permette agli agenti compatibili collegati a questa pagina di leggere per dieci minuti solo il WAV della voce scelta e le relative misure. Scrivi «ascolta» nella chat. Revoca l’accesso quando vuoi. I dati già letti restano all’assistente. In altri browser usa il menu di condivisione o allega il WAV. La pagina non avvia chat né invia file a Suno.</p>
  <h3>Con un assistente IA</h3><p>Chiedigli di preparare un LRC con righe come <code>[00:04.00]Parto da qui</code>. Puoi importarlo senza inviargli la canzone. Gli assistenti compatibili possono impostare il tratto di prova nella pagina. Solo tu avvii la registrazione.</p>
 </dialog>
 </body></html>

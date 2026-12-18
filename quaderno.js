@@ -53,6 +53,12 @@ window.DgrmBook=(()=>{
    if(/\.(wav|mp3|m4a|ogg|flac|webm)$/i.test(f.name)){
     const player=document.createElement('audio');player.controls=true;player.preload='none';player.src=address;row.append(player)
    }
+   if(Number.isFinite(f.takeStart)){
+    row.append(button('Usa nel brano · '+clock(f.takeStart,true),()=>{
+     if(source?.rec||busy||staging)return;
+     $('book').close();useExistingVoice(f.data,f.takeStart)
+    }))
+   }
    const drop=button('Rimuovi',()=>confirmRemoval(drop,()=>{notebook.assets.splice(i,1);assets();store()}));
    row.append(drop);$('assetList').append(row)
   })
@@ -174,29 +180,32 @@ window.DgrmBook=(()=>{
   try{await navigator.clipboard.writeText($('prompt').value);info('Richiesta copiata. Incollala solo nella chat che scegli tu.')}
   catch{$('prompt').focus();$('prompt').select();info('Testo selezionato. Usa Copia per portarlo nella chat.')}
  };
- function take(el,dry,rate,name){
-  const selected=voiceWindow(dry,rate);
+ function take(el,dry,rate,name,takeStart,fromBook,ranges){
+  // I silenzi aggiunti per completare il brano non contano come tempo di registrazione.
+  const [offset,stop]=ranges?ranges.reduce((a,b)=>a[1]-a[0]>=b[1]-b[0]?a:b):[0,dry.length];
+  const selected=voiceWindow(dry.subarray(offset,stop),rate);
   const links=el.querySelector('.takeFiles');
   if(!selected){
-   const hint=document.createElement('small');hint.textContent='Per Voices in Suno registra almeno 15 secondi.';el.append(hint)
+   const hint=document.createElement('small');hint.textContent='Per Voices in Suno registra almeno 15 secondi di seguito.';el.append(hint)
   }else{
    const cut=button('Voce per Suno',()=>{
     if(source?.rec)return;
-    const {start,end}=selected,clip=wav(dry.subarray(start,end),rate),href=url(clip);
+    const start=offset+selected.start,end=offset+selected.end,clip=wav(dry.subarray(start,end),rate),href=url(clip);
     const div=document.createElement('div');div.className='voiceSample';
     div.innerHTML='<small></small><audio controls aria-label="Anteprima voce per Suno"></audio><div class="row"><a class="download">Salva WAV</a><a href="https://suno.com/create" target="_blank" rel="noopener noreferrer">Apri Suno</a></div>';
-    div.querySelector('small').textContent='Solo microfono · '+Math.round((end-start)/rate)+' s. Ascolta prima di importare in Voices.';
+    div.querySelector('small').textContent=(end-start===dry.length?'Voce intera':'Estratto da '+clock(start/rate,true))+' · '+clock((end-start)/rate,true)+'. Ascolta prima di importare in Voices.';
     const a=div.querySelector('.download');a.href=href;a.download=name+'-Suno.wav';div.querySelector('audio').src=href;
     el.append(div);cut.hidden=true;el.addEventListener('discard',()=>release(href),{once:true})
    });links.append(cut)
   }
+  if(fromBook)return;
   const owner=notebook;
   const keep=button('Nel quaderno',()=>{
    if(source?.rec||busy||staging)return;
    if(owner!==notebook){tell('La presa appartiene a un altro brano. Salva il WAV e allegalo al suo quaderno.');return}
    const data=wav(dry,rate);
    if(data.size+owner.assets.reduce((a,f)=>a+f.data.size,0)>120*1024*1024){tell('Quaderno pieno. Scarica il WAV della voce.');return}
-   owner.assets.push({name:name+'-voce.wav',data});keep.hidden=true;$('bookOpen').click();store()
+   owner.assets.push({name:name+'-voce.wav',data,takeStart});keep.hidden=true;$('bookOpen').click();store()
   });links.append(keep)
  }
  window.addEventListener('beforeunload',event=>{if(unsaved()){event.preventDefault();event.returnValue=''}});
