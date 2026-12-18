@@ -26,14 +26,16 @@ test('Demo con base e guida separate',()=>{
  const [base,guide]=b.map(t=>t.getChannelData(0));assert(base.some(x=>x>.3));assert(guide.some(x=>x>.1));
  assert(!guide.subarray(0,48000).some(x=>x));assert([...base,...guide].every(x=>Number.isFinite(x)&&Math.abs(x)<1));
 });
-function studio(){
+function studio(hash=''){
  class Item{
   constructor(tag='div'){this.tagName=tag.toUpperCase();this.value='';this.style={};this.children=[];this.classList={toggle(){},add(){},remove(){}};this.dataset={};this.map={};this.files=[]}
   setAttribute(k,v){this[k]=v}get firstElementChild(){return this.children[0]||new Item()}
   get childElementCount(){return this.children.length}
   append(...v){this.children.push(...v)}prepend(v){this.children.unshift(v)}replaceChildren(){this.children=[]}
   querySelector(k){return this.map[k]??=new Item(k)}querySelectorAll(){return []}pause(){}play(){return Promise.resolve()}
-  close(){this.open=false}showModal(){this.open=true}remove(){}click(){this.onclick?.()}
+  addEventListener(name,fn){this['on'+name]=fn}removeAttribute(k){delete this[k]}
+  focus(){this.focused=true}select(){this.selected=true}
+  close(){this.open=false;this.onclose?.()}showModal(){this.open=true}remove(){}click(){this.onclick?.()}
  }
  const root=__dirname+'/',html=fs.readFileSync(root+'index.html','utf8'),ids={};
  for(let [,tag,id] of html.matchAll(/<([^ >]+) [^>]*?id="([^"]+)"[^>]*?>/g)){assert(!ids[id]);ids[id]=new Item(tag)}
@@ -49,7 +51,7 @@ function studio(){
   async decodeAudioData(){return this.createBuffer(1,12000*70)}
  }
  let c={Music:M,document:dom,window:{addEventListener(){},AudioContext:Context},navigator:{mediaDevices:{async getUserMedia(){stats.mic++;if(stats.denied)throw Error('denied');return{getTracks:()=>[{stop(){stats.stopped++}}],getAudioTracks:()=>[{}]}}}},URL:{createObjectURL(blob){stats.blobs.push(blob);return 'blob:demo'},revokeObjectURL(){}},AbortController,console,Blob,clearTimeout(){},cancelAnimationFrame(){},requestAnimationFrame(){},setTimeout(){}};
- vm.createContext(c);const run=code=>vm.runInContext(code,c);
+ c.window.location={hash};vm.createContext(c);const run=code=>vm.runInContext(code,c);
  run(fs.readFileSync(root+'studio.js','utf8'));return {stats,run,ids,dom}
 }
 test('Riproduzione, integrazione agente, consenso, revoca, WAV voce e mix',async()=>{
@@ -80,4 +82,51 @@ test('L’estratto per Suno usa fra 15 e 60 secondi del solo microfono',()=>{
  const a=M.voiceWindow(x,1000);assert(a.start<=34000&&a.end>=54000&&a.end-a.start<=60000);
  x.fill(.3,34000,137000);
  const b=M.voiceWindow(x,1000);assert.equal(b.end-b.start,60000);assert(b.start>=34000);
+});
+test('La scorciatoia ChatGPT propone solo parametri musicali e non attiva la voce',()=>{
+ const {run,ids,stats}=studio('#chatgpt');
+ assert(ids.coach.open);ids.coach.close();
+ run("track.title='titolo riservato';track.cues=[{t:0,line:'testo riservato'}];choose(7,25);track.bpm=110");
+ ids.ask.click();
+ for(const [id,level] of [['timing',55],['suno',0],['natural',20]]){
+  ids[id].click();
+  const url=new URL(ids.chatGo.href);
+  assert.equal(url.origin,'https://chatgpt.com');
+  assert.equal(url.searchParams.get('q'),ids.request.value);
+  assert.match(ids.request.value,/0:07.*0:25.*110 BPM/);
+  assert.match(ids.request.value,new RegExp('guida al '+level+'%'));
+  assert.doesNotMatch(ids.request.value,/riservato/);
+  assert.equal(run('track.lead'),52)
+ }
+ ids.prepareHere.click();
+ assert.equal(run('track.lead'),20);assert.equal(run('from'),7);assert.equal(run('to'),25);
+ assert(ids.ticks.checked);assert(!ids.coach.open);assert.equal(stats.mic,0);assert.equal(stats.starts.length,0);
+ assert.equal(ids.request.value,'');assert(!ids.chatGo.href)
+});
+test('Testo personale solo negli appunti, selezione manuale se la copia viene bloccata',async()=>{
+ const {run,ids,stats}=studio();
+ ids.ask.click();ids.speakOwn.click();
+ assert.equal(ids.request.value,'');assert(!ids.chatGo.href);assert(ids.coachCopy.disabled);
+ const idea='Una frase mia & un link ?q=privato#test';
+ ids.request.value=idea;ids.request.oninput();
+ assert.equal(ids.chatGo.href,'https://chatgpt.com/');assert(ids.localPlan.hidden);
+ assert.equal(run('navigator.clipboard'),undefined);
+ let blocked=false;ids.chatGo.onclick({preventDefault(){blocked=true}});
+ assert(blocked);assert(ids.request.selected);
+ run('navigator.clipboard={writeText:async t=>{window.copied=t}}');
+ await ids.coachCopy.onclick();assert.equal(run('window.copied'),idea);
+ ids.natural.click();assert(!decodeURIComponent(ids.chatGo.href).includes(idea));
+ ids.speakOwn.click();assert.equal(ids.request.value,idea);
+ ids.coach.close();ids.ask.click();ids.speakOwn.click();
+ assert.equal(ids.request.value,'');assert.equal(stats.mic,0)
+});
+test('Suno adatta la selezione alla durata, rispetta la guida assente e la registrazione',async()=>{
+ const {ids,run,stats}=studio();
+ run('choose(31,35)');ids.lead.disabled=true;ids.ask.click();ids.suno.click();
+ assert.match(ids.request.value,/senza guida separata/);
+ ids.prepareHere.click();assert.equal(run('from'),21);assert.equal(run('to'),36);
+ run('track.duration=12;choose(0,12)');ids.ask.click();ids.suno.click();
+ assert(ids.prepareHere.disabled);assert.equal(run('to'),12);ids.coach.close();
+ await run('play(true)');assert(ids.ask.disabled);ids.ask.click();assert(!ids.coach.open);
+ assert.equal(stats.mic,1);run('stop()');assert(!ids.ask.disabled)
 });

@@ -11,6 +11,14 @@ Una sala prove gratuita nel browser. Suona una base, segui le parole a tempo e r
 3. Scegli un tratto di 20 secondi o un minuto dalla posizione corrente. Puoi regolare manualmente inizio e fine. Usa la ripetizione per esercitarti. La registrazione si ferma dopo una singola prova.
 4. Metti le cuffie. Premi **Registra**, consenti il microfono e segui i quattro battiti di preparazione. Il conteggio precede la parte selezionata. Al termine salva il **WAV della voce** oppure scegli **Con la base** per ottenere il mix senza la guida.
 
+## Prova con ChatGPT
+
+Premi il pulsante blu accanto al titolo o [apri la scelta rapida](https://dgrm.studio/karaoke/#chatgpt). Scegli **La mia voce**, **A tempo** o **Per Suno**. Leggi la proposta prima di aprire la chat. Con **Prepara qui** imposti la selezione, i quattro battiti e il volume della guida, se presente. Per Suno lo studio porta la selezione fra 15 e 60 secondi se il brano lo consente. La registrazione inizia solo con **Registra**.
+
+**Apri in ChatGPT** apre una nuova scheda. La richiesta proposta include soltanto il modello di testo mostrato e impostazioni musicali. Passa nell’indirizzo della pagina, può restare nella cronologia e può avviare subito la chat. Se la pagina si apre vuota o vuoi restare in una conversazione già aperta, usa **Copia** e incolla lì la richiesta.
+
+Con **Scrivi tu** o modificando la proposta, **Copia e apri ChatGPT** copia il testo negli appunti e apre ChatGPT senza inserire la richiesta nel link. Incollala quando vuoi. Puoi usare la dettatura della tastiera del dispositivo. Per includere versi o note usa le opzioni del Quaderno. Il pulsante blu non allega file né avvia il microfono.
+
 ## Uso locale
 
 Scarica lo ZIP, estrailo e apri `index.html` in un browser moderno. Tieni accanto `musica.js`, `studio.js`, `quaderno.js`, `studio.css` e `disco.svg`. Non occorrono un dominio, un server o un comando di avvio. Il microfono dipende dalle autorizzazioni e dal contesto del browser. Se la pagina locale o un’anteprima incorporata lo bloccano, prova la versione HTTPS nel browser.

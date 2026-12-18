@@ -39,7 +39,7 @@ function syncControls(){
  $('recText').textContent=rec?(waiting?'Annulla':'Stop'):'Registra';
  $('level').hidden=!rec||waiting;
  $('rec').disabled=!!staging||busy;
- for(const id of ['bookOpen','restart','seek','loop','open','edit','from','to','cut','ticks','saveProject','help'])$(id).disabled=rec||!!staging||busy;
+ for(const id of ['ask','bookOpen','restart','seek','loop','open','edit','from','to','cut','ticks','saveProject','help'])$(id).disabled=rec||!!staging||busy;
  $('play').disabled=rec||busy;$('sync').disabled=rec||!track.cues.some(c=>c.line)||busy;
  $('saveLrc').disabled=!!staging||!track.cues.length||busy;
  $('stamp').hidden=!staging;$('sync').textContent=staging?'Annulla':'Segna a tempo';
@@ -347,6 +347,88 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&source?.re
 window.addEventListener('beforeunload',event=>{if(saved.size||source?.rec){event.preventDefault();event.returnValue=''}});
 window.addEventListener('pagehide',()=>{stop('abort');quiet()});
 mount(demo());
+
+// Il link può contenere solo una proposta dello studio e numeri del mixer.
+// Il testo libero passa solo dagli appunti, mai dall'indirizzo della pagina.
+(()=>{
+ const modal=$('coach'),field=$('request'),link=$('chatGo'),home='https://chatgpt.com/';
+ const goals={
+  natural:{level:20,text:'Voglio cantare questa parte con la mia voce. Dammi un esercizio breve per passare dal parlato al canto senza imitare la guida.'},
+  timing:{level:55,text:'Voglio entrare a tempo. Guidami con quattro battiti di preparazione e un esercizio di ritmo da fare sulla base.'},
+  suno:{level:0,text:'Voglio registrare la mia voce per Suno. Aiutami a fare una presa naturale in cuffia e a controllare il WAV della sola voce prima di caricarlo.'}
+ };
+ let plan,customDraft='';
+ const message=text=>$('coachMessage').textContent=text;
+ function render(){
+  const ready=!!field.value.trim(),preset=!!plan&&field.value===plan.text;
+  for(const id of Object.keys(goals))$(id).setAttribute('aria-pressed',String(preset&&plan.id===id));
+  $('coachCopy').disabled=!ready;
+  link.setAttribute('aria-disabled',String(!ready));
+  if(ready)link.href=preset?home+'?q='+encodeURIComponent(plan.text):home;
+  else link.removeAttribute('href');
+  $('chatLabel').textContent=preset?'Apri in ChatGPT':'Copia e apri ChatGPT';
+  $('coachPrivacy').textContent=preset?
+   'Il link invia a ChatGPT solo la richiesta visibile e può avviare la chat. Audio e Quaderno restano qui. Per la chat già aperta usa Copia.':
+   'Incolla la richiesta in ChatGPT quando sei pronto. Il tuo testo resta fuori dal link. Audio e Quaderno restano qui.';
+  $('localPlan').hidden=!preset;
+  message('')
+ }
+ function selectGoal(id){
+  const goal=goals[id],hasGuide=!$('lead').disabled;
+  const span=id==='suno'?Math.min(track.duration,clamp(to-from,15,60)):to-from;
+  const start=Math.min(from,track.duration-span),end=Math.min(track.duration,start+span);
+  const range=clock(start,true)+' – '+clock(end,true);
+  const guide=hasGuide?'guida al '+goal.level+'%':'senza guida separata';
+  const context='Provo in DGRM Karaoke da '+clock(start,true)+' a '+clock(end,true)+' ('+Number(track.bpm)+' BPM, '+guide+').';
+  const short=id==='suno'&&span<15;
+  plan={id,start,end,level:goal.level,text:goal.text+' '+context+(short?' La base dura meno di 15 secondi.':'')};
+  field.value=plan.text;
+  $('planInfo').textContent=short?'Per Voce per Suno serve una base di almeno 15 secondi.':range+' · '+guide+' · 4 battiti';
+  $('prepareHere').disabled=short;
+  render()
+ }
+ function openCoach(){
+  if(source?.rec||busy||staging||document.querySelector('dialog[open]'))return;
+  stop('pause');quiet();customDraft='';selectGoal('natural');modal.showModal()
+ }
+ $('ask').onclick=openCoach;
+ for(const id of Object.keys(goals))$(id).onclick=()=>selectGoal(id);
+ $('speakOwn').onclick=()=>{
+  plan=null;field.value=customDraft;render();field.focus();field.select()
+ };
+ field.oninput=()=>{if(field.value!==plan?.text)customDraft=field.value;render()};
+ modal.addEventListener('close',()=>{plan=null;customDraft='';field.value='';link.removeAttribute('href');message('')});
+ async function copyRequest(){
+  const text=field.value;if(!text.trim())return;
+  try{
+   await navigator.clipboard.writeText(text);
+   if(modal.open&&field.value===text)message('Copiato. Incolla la richiesta nella chat che preferisci.')
+  }catch{
+   if(!modal.open||field.value!==text)return;
+   field.focus();field.select();message('Copia il testo selezionato e incollalo nella chat.')
+  }
+ }
+ $('coachCopy').onclick=copyRequest;
+ link.onclick=e=>{
+  if(!field.value.trim()){e.preventDefault();return}
+  if(field.value!==plan?.text){
+   link.href=home;
+   if(!navigator.clipboard?.writeText){e.preventDefault();copyRequest();return}
+   copyRequest()
+  }else message('Se la chat si apre vuota, usa Copia e incolla la richiesta.')
+ };
+ $('prepareHere').onclick=()=>{
+  if(!plan||field.value!==plan.text||$('prepareHere').disabled||source||staging||busy)return;
+  const {start,end,level,id}=plan;
+  choose(start,end);$('ticks').checked=true;
+  if(!$('lead').disabled){$('lead').value=level;sliders()}
+  modal.close();show('mix');
+  tell(id==='suno'?'Metti le cuffie e premi Registra. Poi scegli Prese → Voce per Suno.':
+    'Prova pronta. Premi Registra e segui i quattro battiti prima di cantare.');
+  $('rec').focus()
+ };
+ if(window.location?.hash==='#chatgpt')openCoach()
+})();
 
 // Gli assistenti possono solo preparare un intervallo visibile. Nessun accesso ai file o al microfono.
 let toolsLife;

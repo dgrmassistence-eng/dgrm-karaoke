@@ -27,3 +27,33 @@ dialog{background:#202124;color:var(--type);padding:24px;max-width:min(515px,94v
 #book{max-width:min(550px,94vw)}#book .row{flex-wrap:wrap}#book h3{margin:17px 0 7px}#book .check{margin-top:10px}#bookTabs{margin:15px 0 20px;gap:6px}#bookTabs button{flex:1;padding-inline:5px}.bookhead{border-top:1px solid var(--edge);margin-top:12px;padding-top:14px}.bookhead .tag{max-width:62%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#books>div,#assetList>div{border-top:1px solid #474649;padding:11px 0;margin-top:8px}#assets{font-size:.875rem}#assetList a,#books b{overflow-wrap:anywhere;max-width:100%}#assetList audio,.voiceSample audio{display:block;width:100%;margin-top:7px;height:36px}#bookState{color:#ffd3c3;font-size:.875rem}.voiceSample{margin-top:14px}.voiceSample .row{margin-top:9px}.voiceSample a{font-size:.875rem}.bookButton{font-size:.9rem}.take .small{padding-block:7px}
 @media(max-width:550px){.logo span{display:none}.head .bookButton{padding-inline:7px}.head .row{gap:6px}.head .quiet{font-size:.84rem}}
 @media(max-width:392px){.logo svg{display:none}.head button{font-size:.8rem;padding-inline:6px}.head .row{gap:5px}.logo{font-size:1.04rem}.head .primary svg{display:none}}
+
+/* Accesso rapido alla prova, anche nei pannelli stretti. */
+.blue{background:#2360db;color:#fff;border:1px solid #6799ff66;box-shadow:inset 0 1px #ffffff1a}
+#ask{font-size:.92rem;min-height:44px;white-space:nowrap}
+#coach{max-width:min(500px,94vw);padding:22px;overscroll-behavior:contain}
+#coach :focus-visible,#ask:focus-visible{outline-color:#99c5ff}
+.coachBrand{display:inline-flex;align-items:center;gap:8px;font-size:.95rem;font-weight:650;color:#9fc4ff}
+.coachBrand svg{width:24px;height:24px}
+#coach .close{background:none;color:#cdced3;min-height:40px;width:40px}
+#coach h2{margin:10px 0 16px;font-size:1.75rem;letter-spacing:-.04em}
+.goals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.goals button{min-height:71px;padding:8px 2px;flex-direction:column;background:#2c2d32;color:#e3e5ec;border:1px solid #42434a;font-size:.875rem}
+.goals button[aria-pressed=true]{color:#eaf3ff;background:#183565;border-color:#70a7ff}
+.goals button[aria-pressed=true] svg{color:#90bdff}
+#requestHead{margin:13px 0 2px;font-weight:600;font-size:.91rem;gap:4px}
+#requestHead .row{gap:4px}
+#requestHead button{padding-inline:6px;color:#a6caff}
+#request{line-height:1.4;margin:0 0 13px;background:#17191e;resize:vertical;min-height:88px}
+#chatGo{width:100%;font-size:1rem;min-height:47px}
+#chatGo[aria-disabled=true]{opacity:.5;cursor:default}
+#coach p{font-size:.855rem;line-height:1.42}
+#coachPrivacy{margin-top:11px;color:#bcbfca}
+#coachMessage{color:#a7cdff}
+#coachMessage:empty{margin:0}
+#localPlan{border-top:1px solid #41434b;display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:16px;margin-top:18px}
+#planInfo{margin-top:4px;font-variant-numeric:tabular-nums}
+#prepareHere{flex:none;padding-inline:12px;font-size:.875rem;border-color:#515662;background:#33363f}
+@media(max-width:740px){.track{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:11px}#ask{grid-column:1/-1}.trackname{grid-column:2}}
+@media(max-width:375px){.track{grid-template-columns:minmax(0,1fr) auto}.trackname{grid-column:1}#coach{padding:14px}.goals{gap:5px}.goals button,#requestHead,#requestHead button{font-size:.8rem}#localPlan{gap:6px}#prepareHere{padding-inline:8px}}
+@media(max-height:700px){#coach{padding-block:12px}#coach h2{margin:2px 0 12px;font-size:1.4rem}#request{height:7.6em}.goals button{min-height:58px;gap:4px}#requestHead{margin-top:6px}#localPlan{margin-top:12px;padding-top:11px}}

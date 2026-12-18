@@ -28,6 +28,8 @@
  <symbol id="i-mixer" viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></symbol>
  <symbol id="i-lyrics" viewBox="0 0 24 24"><path d="M4 5h16M4 10h10M4 15h16M4 20h8"/></symbol>
  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 10v4M7 6v12M12 2v20M17 7v10M22 9v6"/></symbol>
+ <symbol id="i-talk" viewBox="0 0 24 24"><path d="M21 11.5a9 9 0 0 1-12.6 8.3L3 21l1.5-5A9 9 0 1 1 21 11.5Z"/><path d="M8 11v1m4-4v7m4-5v3"/></symbol>
+ <symbol id="i-out" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
 </svg>
 <header><div class="wrap head">
  <div class="logo"><svg aria-hidden="true"><use href="#i-wave"/></svg>DGRM <span>Karaoke</span></div>
@@ -39,6 +41,7 @@
   <img src="disco.svg" alt="" width="58" height="58">
   <div class="trackname"><div id="origin" class="tag">Demo originale · 120 BPM</div><h1 id="song">Fuori orario</h1></div>
   <button id="saveProject" class="small"><svg><use href="#i-folder"/></svg>Salva progetto</button>
+  <button id="ask" class="blue" aria-haspopup="dialog" aria-controls="coach"><svg aria-hidden="true"><use href="#i-talk"/></svg>Prova con ChatGPT</button>
  </section>
  <div class="workspace">
   <div class="booth">
@@ -94,6 +97,24 @@
  </div>
  <footer><span><svg><use href="#i-lock"/></svg>Audio e testi restano sul tuo dispositivo.</span><div><a href="https://github.com/dgrmassistence-eng/dgrm-karaoke" target="_blank" rel="noopener noreferrer">Codice su GitHub</a> <a href="https://dgrm.studio/" target="_blank" rel="noopener noreferrer">DGRM Studio</a></div></footer>
 </main>
+<dialog id="coach" aria-labelledby="coachTitle">
+ <div class="row apart"><span class="coachBrand"><svg aria-hidden="true"><use href="#i-talk"/></svg>Prova con ChatGPT</span><button class="square close" aria-label="Chiudi"><svg><use href="#i-close"/></svg></button></div>
+ <h2 id="coachTitle">Cosa vuoi fare?</h2>
+ <div class="goals" role="group" aria-label="Scegli una prova">
+  <button id="natural" aria-pressed="true"><svg aria-hidden="true"><use href="#i-mic"/></svg>La mia voce</button>
+  <button id="timing" aria-pressed="false"><svg aria-hidden="true"><use href="#i-wave"/></svg>A tempo</button>
+  <button id="suno" aria-pressed="false"><svg aria-hidden="true"><use href="#i-folder"/></svg>Per Suno</button>
+ </div>
+ <div class="row apart" id="requestHead"><label for="request">La tua richiesta</label><div class="row"><button id="speakOwn" class="quiet small">Scrivi tu</button><button class="quiet small" id="coachCopy">Copia</button></div></div>
+ <textarea id="request" rows="5" maxlength="4000" placeholder="Scrivi o detta la tua idea con la tastiera…" aria-describedby="coachPrivacy" autocomplete="off"></textarea>
+ <a id="chatGo" class="download blue" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><span id="chatLabel">Apri in ChatGPT</span><svg aria-hidden="true"><use href="#i-out"/></svg></a>
+ <p id="coachPrivacy"></p>
+ <p role="status" id="coachMessage"></p>
+ <div id="localPlan">
+  <div><b>Preferisci provare qui?</b><p id="planInfo"></p></div>
+  <button id="prepareHere">Prepara qui</button>
+ </div>
+</dialog>
 <dialog id="importer" aria-labelledby="heading">
  <div class="row apart"><h2 id="heading">Apri un brano</h2><button class="square close" aria-label="Chiudi"><svg><use href="#i-close"/></svg></button></div>
  <div id="entry">
