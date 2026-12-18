@@ -130,3 +130,35 @@ test('Suno adatta la selezione alla durata, rispetta la guida assente e la regis
  await run('play(true)');assert(ids.ask.disabled);ids.ask.click();assert(!ids.coach.open);
  assert.equal(stats.mic,1);run('stop()');assert(!ids.ask.disabled)
 });
+test('LRC esteso conserva inizio, fine, punteggiatura e scarto delle parole',()=>{
+ const body='[00:04.00]Canta <00:04.43>qui.<00:05.87>\n[00:06.00]Ancora\n';
+ const {cues}=M.parse(body,12);
+ assert.equal(cues[0].line,'Canta qui.');assert.equal(M.lrc(cues),body);
+ const shifted=M.parse('[offset:100]\n'+body,12).cues;
+ assert(Math.abs(shifted[0].end-5.97)<1e-8);
+ assert(Math.abs(shifted[0].words[1].t-4.53)<1e-8);
+ assert.throws(()=>M.parse('[00:02.30]No <00:02.20>tempo',8));
+ assert.throws(()=>M.parse('[00:02.30]No <00:04.20>tempo\n[00:03.80]Altra',8));
+ const fallback=M.phrase({t:0,line:'Uno due'},2,null);
+ assert.equal(fallback[1].stop,2);assert.equal(fallback[0].note,'');
+});
+test('Stima locale di La e Do sulla guida separata, nessuna nota sul silenzio',()=>{
+ const r=48000,buf=new Float32Array(3*r);
+ for(let i=0;i<2*r;i++)buf[i]=.25*Math.sin(2*Math.PI*(i<r?220:261.63)*i/r);
+ const [cue]=M.parse('[00:00.00]La <00:01.00>Do <00:02.00>Pausa<00:03.00>',3).cues;
+ assert.deepEqual(M.phrase(cue,3,{getChannelData:()=>buf,sampleRate:r,duration:3}).map(w=>w.note),['La','Do','']);
+});
+test('Esempio e base partono sullo stesso verso con quattro battiti di distanza, senza microfono',async()=>{
+ const {run,ids,stats}=studio();
+ run("choose(4,22);$('lead').value=20;sliders()");
+ await run('play(false,true)');
+ assert.equal(stats.mic,0);assert.equal(stats.starts.length,4);
+ const [preview,main,guide,voice]=stats.starts;
+ assert.equal(preview[1],4);assert.equal(preview[2],4);
+ assert.equal(guide[0],preview[0]);assert.equal(main[0],voice[0]);
+ assert.equal(main[0]-preview[0],6);assert.equal(main[1],4);assert.equal(main[2],18);
+ assert.equal(run('source.gain.lead.gain.value'),.2);
+ assert.equal(ids.state.textContent,'Esempio');ids.example.click();assert.equal(run('source'),null);
+ ids.firstVerse.click();assert.equal(run('from'),4);assert.equal(run('to'),36);
+ assert.equal(stats.mic,0);
+});

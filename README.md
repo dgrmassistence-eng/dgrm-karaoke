@@ -11,6 +11,14 @@ Una sala prove gratuita nel browser. Suona una base, segui le parole a tempo e r
 3. Scegli un tratto di 20 secondi o un minuto dalla posizione corrente. Puoi regolare manualmente inizio e fine. Usa la ripetizione per esercitarti. La registrazione si ferma dopo una singola prova.
 4. Metti le cuffie. Premi **Registra**, consenti il microfono e segui i quattro battiti di preparazione. Il conteggio precede la parte selezionata. Al termine salva il **WAV della voce** oppure scegli **Con la base** per ottenere il mix senza la guida.
 
+## Cantare con la guida
+
+**Ascolta e canta** fa sentire la prima frase o due frasi brevi della selezione, poi dà quattro battiti e riparte dallo stesso punto con i livelli del mixer. Il microfono rimane spento. Serve una guida separata e un verso nella selezione. Con **Dal primo verso** salti l’introduzione e con **Tutto** recuperi il brano intero.
+
+In **Testo → Modifica** puoi indicare la tonalità e i tempi delle singole parole. In un LRC esteso, `[00:04.00]Canta <00:04.43>qui.<00:05.87>` specifica due attacchi e il rilascio. Se mancano gli attacchi, lo studio stima i tempi dal testo. Il trattino luminoso segue la durata della parola. Le note sopra il verso sono stime della guida senza indicazione di ottava. Possono mancare o cambiare con rumore, voce graffiata e armonizzazioni.
+
+In **Quaderno** puoi scegliere **Riapri questo brano all’avvio** per uno dei progetti salvati. Il browser conserva localmente il riferimento al brano. Per salvare un nuovo intervallo o i volumi premi **Aggiorna**. Togli la spunta per tornare alla demo all’avvio. La riapertura non avvia né il suono né il microfono. Evitala su un browser condiviso.
+
 ## Prova con ChatGPT
 
 Premi il pulsante blu accanto al titolo o [apri la scelta rapida](https://dgrm.studio/karaoke/#chatgpt). Scegli **La mia voce**, **A tempo** o **Per Suno**. Leggi la proposta prima di aprire la chat. Con **Prepara qui** imposti la selezione, i quattro battiti e il volume della guida, se presente. Per Suno lo studio porta la selezione fra 15 e 60 secondi se il brano lo consente. La registrazione inizia solo con **Registra**.

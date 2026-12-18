@@ -24,7 +24,7 @@ window.DgrmBook=(()=>{
  function read(store,id){return transaction([store],'readonly',db=>id?db(store).get(id):db(store).getAll())}
  function songData(){
   const {title,bpm,base,lead,demo,estimated,cues,back,guide}=track;
-  return pack({title,bpm,base,lead,demo,estimated,lyrics:lrc(cues),from,to,ticks:$('ticks').checked},back,guide)
+  return pack({title,keyName:track.keyName,bpm,base,lead,demo,estimated,lyrics:lrc(cues),from,to,ticks:$('ticks').checked},back,guide)
  }
  function store(withAudio=false){
   if(!notebook.id){info('Bozza in memoria. Scegli Conserva qui per tenerla in questo browser.');return}
@@ -59,11 +59,52 @@ window.DgrmBook=(()=>{
  }
  function unsaved(){return !!(notebook&&!notebook.id&&(notebook.notes||notebook.chats||notebook.assets.length))}
  function display(){
+  pinStatus();
   $('notes').value=notebook.notes;$('chats').value=notebook.chats;
   $('bookTrack').textContent=track.title;$('bookSave').textContent=notebook.id?'Aggiorna':'Conserva qui';
   for(const k of ['withWords','withNotes','withChats'])$(k).checked=false;
   info(notebook.id?'Salvato in questo browser. Aggiorna per conservare le regolazioni del mixer.':'Scegli Conserva qui per salvare il brano e il quaderno in questo browser.');
   assets()
+ }
+ const resumeKey='dgrm-karaoke-start-v1';
+ function pinned(){try{return localStorage.getItem(resumeKey)}catch{return null}}
+ function pinStatus(){
+  $('resumeSong').disabled=!notebook.id;
+  $('resumeSong').checked=!!notebook.id&&notebook.id===pinned();
+  $('resumeInfo').textContent=!notebook.id?'Prima scegli Conserva qui.':$('resumeSong').checked?'Attivo su questo browser. Se lo condividi con altri, disattiva la riapertura.':'Il brano si riaprirà solo se attivi questa opzione.'
+ }
+ $('resumeSong').onchange=async()=>{
+  if(!notebook.id)return;
+  const on=$('resumeSong').checked,book=notebook;
+  try{
+   if(on){
+    await store(true);
+    if(book!==notebook||!$('resumeSong').checked)return;
+    if($('bookSave').textContent==='Riprova')throw Error('save');
+    localStorage.setItem(resumeKey,book.id)
+   }else if(pinned()===book.id)localStorage.removeItem(resumeKey);
+   pinStatus()
+  }catch{pinStatus();$('resumeInfo').textContent='Il browser non ha salvato la preferenza. Usa Brani per riaprire il progetto.'}
+ };
+ async function restore(id,auto=false){
+  if(busy||source?.rec||staging)return;
+  if(!auto&&unsaved()&&!confirm('Aprire questo brano e lasciare gli appunti non salvati?'))return;
+  busy=true;syncControls();
+  if(auto)tell('Apro il tuo brano dal dispositivo…');
+  try{
+   await saving;
+   const [audio,page]=await Promise.all([read('music',id),read('pages',id)]);
+   if(!audio||!page)throw Error('missing');
+   const {meta,back,lead}=await unpack(audio),tracks=meta.demo?null:[await decode(back),lead?await decode(lead):null];
+   const duration=meta.demo?36:tracks[0].duration;
+   const parsed=parse(meta.lyrics,duration);quiet();
+   mount({...meta,back,guide:lead,tracks,duration,cues:parsed.cues});
+   notebook=page;
+   if(!auto){display();$('book').close()}
+   tell(tracks?.[1]&&!$('example').hidden?'Ascolta e canta per sentire l’esempio. Dopo quattro battiti tocca a te.':'Progetto riaperto dal dispositivo. Premi Ascolta o Registra.')
+  }catch{
+   (auto?tell:info)('Non riesco ad aprire il progetto locale. Riprova da Quaderno o con il file .dgrm.')
+  }finally{busy=false;syncControls()}
  }
  async function archive(){
   const box=$('books');box.replaceChildren();await saving;
@@ -72,25 +113,11 @@ window.DgrmBook=(()=>{
    if(!items.length){box.textContent='Ancora vuoto. Scegli Conserva qui sul brano aperto.';return}
    for(const item of items.sort((a,b)=>b.when-a.when)){
     const el=document.createElement('div'),b=document.createElement('b'),row=document.createElement('div');row.className='row';b.textContent=item.title;
-    const open=button('Apri e canta',async()=>{
-     if(busy||source?.rec)return;
-     if(unsaved()&&!confirm('Aprire questo brano e lasciare gli appunti non salvati?'))return;
-     busy=true;open.disabled=true;syncControls();
-     try{
-      await saving;
-      const [audio,page]=await Promise.all([read('music',item.id),read('pages',item.id)]);
-      if(!audio||!page)throw Error('missing');
-      const {meta,back,lead}=await unpack(audio),tracks=meta.demo?null:[await decode(back),lead?await decode(lead):null];
-      const duration=meta.demo?36:tracks[0].duration;
-      const parsed=parse(meta.lyrics,duration);quiet();
-      mount({...meta,back,guide:lead,tracks,duration,cues:parsed.cues});
-      notebook=page;display();$('book').close();tell('Progetto riaperto dal dispositivo. Premi Ascolta o Registra.')
-     }catch{info('Non riesco ad aprire il progetto locale. Riprova con il file .dgrm.')}
-     finally{busy=false;open.disabled=false;syncControls()}
-    });
+    const open=button('Apri e canta',()=>restore(item.id));
     const drop=button('Rimuovi',()=>confirmRemoval(drop,async()=>{
      try{
       await saving;await transaction(['titles','music','pages'],'readwrite',db=>{for(const k of ['titles','music','pages'])db(k).delete(item.id)});
+      if(pinned()===item.id)localStorage.removeItem(resumeKey);
       if(notebook.id===item.id){notebook.id=null;display()}
       await archive();info('Copia rimossa dal browser. I file scaricati restano sul dispositivo.')
      }catch{error()}
@@ -119,7 +146,7 @@ window.DgrmBook=(()=>{
  document.querySelectorAll('[data-book]').forEach(b=>b.onclick=()=>pane(b.dataset.book));
  $('bookSave').onclick=()=>{
   if(!notebook.id)notebook.id=Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
-  store(true)
+  store(true).then(pinStatus)
  };
  for(const k of ['notes','chats'])$(k).oninput=()=>{notebook[k]=$(k).value;store()};
  $('addTime').onclick=()=>{const t=$('notes');t.setRangeText('['+clock(position,true)+'] ',t.selectionStart,t.selectionEnd,'end');t.oninput();t.focus()};
@@ -173,6 +200,8 @@ window.DgrmBook=(()=>{
   });links.append(keep)
  }
  window.addEventListener('beforeunload',event=>{if(unsaved()){event.preventDefault();event.returnValue=''}});
- return {unsaved,mount(){notebook=reset()},updated(){if(notebook?.id)store(true)},take}
+ const startup=pinned();
+ notebook=reset();
+ return {ready:startup?restore(startup,true):Promise.resolve(),unsaved,mount(){notebook=reset()},updated(){if(notebook?.id)store(true)},take}
 })();
-window.DgrmBook.mount();
+

@@ -6,7 +6,7 @@ const panels=Array.from(document.querySelectorAll('#tabs button')),presets=Array
 const saved=new Set(),downloads=new Set();
 let ctx,track,source=null,position=0,from=0,to=36,repeat=false,staging=null;
 let number=0,focused=-1,editing=false,file=null,busy=false,resumeSeek=false;
-const demo=()=>({title:'Fuori orario',demo:true,duration:36,bpm:120,base:75,lead:52,...parse(Music.demoText,36)});
+const demo=()=>({title:'Fuori orario',demo:true,keyName:'Re maggiore',duration:36,bpm:120,base:75,lead:52,...parse(Music.demoText,36)});
 const tell=message=>{$('status').textContent=message};
 const quiet=()=>document.querySelectorAll('audio').forEach(player=>player.pause());
 const stopMic=s=>s?.getTracks().forEach(t=>t.stop());
@@ -39,6 +39,14 @@ function syncControls(){
  $('recText').textContent=rec?(waiting?'Annulla':'Stop'):'Registra';
  $('level').hidden=!rec||waiting;
  $('rec').disabled=!!staging||busy;
+ const canHear=track.demo||!!track.tracks?.[1],part=Music.example(track.cues,from,to);
+ $('example').hidden=!canHear||!part||(!track.demo&&part.first>=track.tracks[1].duration);
+ $('example').disabled=rec||!!staging||busy;
+ $('firstVerse').hidden=!track.cues.some(c=>c.line);
+ $('firstVerse').disabled=rec||!!staging||busy;
+ $('exampleLabel').textContent=source?.lesson?'Ferma la prova':'Ascolta e canta';
+ $('exampleHint').textContent=source?.lesson?'Torna all’inizio':part?'Guida '+Math.ceil(part.until-part.first)+' s · poi tu':'';
+
  for(const id of ['ask','bookOpen','restart','seek','loop','open','edit','from','to','cut','ticks','saveProject','help'])$(id).disabled=rec||!!staging||busy;
  $('play').disabled=rec||busy;$('sync').disabled=rec||!track.cues.some(c=>c.line)||busy;
  $('saveLrc').disabled=!!staging||!track.cues.length||busy;
@@ -56,13 +64,43 @@ function renderLines(){
   box.append(b)
  }
 }
+let lyricNodes=[],displayedCue=null,displayedGuide=null,wordIndex=-1;
+function singLine(cue,limit,title,waiting){
+ const guide=track.tracks?.[1];
+ if(cue!==displayedCue||guide!==displayedGuide){
+  displayedCue=cue;displayedGuide=guide;wordIndex=-1;
+  const h=$('line');h.textContent=title;
+  lyricNodes=Music.phrase(cue,limit,guide).map(w=>{
+   const el=document.createElement('span');el.textContent=w.text;
+   return {...w,el}
+  });
+  if(lyricNodes.length)h.replaceChildren(...lyricNodes.flatMap(({el},j)=>j?[' ',el]:[el]))
+ }
+ if(!cue?.line||!lyricNodes.length){
+  $('line').textContent=title;$('hold').textContent='';$('melody').textContent='';
+  $('linebar').style.width='0%';return
+ }
+ const idx=lyricNodes.findIndex(w=>position<w.stop);
+ const current=lyricNodes[idx],soon=waiting||position<(current?.t??Infinity);
+ if(idx!==wordIndex){
+  lyricNodes.forEach(({el},j)=>{el.className=idx<0||j<idx?'sung':idx===j?'sing':'later'});
+  wordIndex=idx
+ }
+ const note=current?.note,following=lyricNodes.slice(idx+1).find(w=>w.note&&w.note!==note);
+ const noteText=note?'♪ '+note+(following?' → '+following.note:''):guide?'♪ —':'';
+ if($('melody').textContent!==noteText)$('melody').textContent=noteText;
+ const frac=!current?1:soon?0:clamp((position-current.t)/Math.max(.01,current.stop-current.t),0,1);
+ $('linebar').style.width=(frac*100)+'%';
+ $('hold').textContent=current?(cue.words?'':'≈ ')+(current.stop-current.t).toFixed(2).replace('.',',')+' s':'Respira';
+ if(current)current.el.style.setProperty?.('--progress',Math.round(frac*100)+'%')
+}
 function draw(t,pre=0){
  position=clamp(t,from,to);
  const p=(position-from)/(to-from),c=track.cues;
  let i=-1;while(i<c.length-1&&c[i+1].t<=position)i++;
  let current=c[i],next=c[i+1],before=c[i-1];
  const wait=!current?.line&&!!next;
- let title=current?.line||'Strumentale',above=before?.line||'',below=next?.line||'',start=current?.t||0,stopAt=next?.t??track.duration;
+ let title=current?.line||'Strumentale',above=before?.line||'',below=next?.line||'';
  let label=track.estimated?'Tempi stimati':i<0?'Introduzione':current.line?'Verso '+(i+1)+' / '+c.length:'Strumentale';
  if(!c.length){title='Segui la base';label='Strumentale';above='';below='Aggiungi i versi in Testo'}
  else if(wait){title=next.line;above='Entra tra '+Math.ceil(next.t-position)+' s';below=c[i+2]?.line||''}
@@ -70,15 +108,15 @@ function draw(t,pre=0){
   const k=staging.taps.length;above='Segna il verso '+(k+1)+' di '+staging.lines.length;title=staging.lines[k];below=staging.lines[k+1]||'';label='Ascolta e tocca';
   $('stamp').textContent='Segna il verso '+(k+1);
  }
- if(pre>0){above='Preparati · '+Math.ceil(pre*track.bpm/60);label='Conteggio'}
- $('part').textContent=label;$('line').textContent=title;$('line').classList.toggle('long',title.length>54);
- $('prev').textContent=above;$('next').textContent=below;document.body.classList.toggle('waiting',wait||pre>0||!!staging);
+ if(pre>0){above='Preparati · '+Math.min(4,Math.ceil(pre*track.bpm/60));label='Conteggio'}
  const row=staging?staging.taps.length:wait?i+1:i;
+ singLine(staging?null:c[row],c[row+1]?.t??track.duration,title,wait||pre>0);
+ $('part').textContent=label;$('line').classList.toggle('long',title.length>54);
+ $('prev').textContent=above;$('next').textContent=below;document.body.classList.toggle('waiting',wait||pre>0||!!staging);
  if(row!==focused){
   const box=$('lines'),b=box.children[row];box.children[focused]?.classList.remove('on');b?.classList.add('on');focused=row;
   if(b&&!$('lyrics').hidden)box.scrollTop=Math.max(0,b.offsetTop-box.offsetTop-box.clientHeight*.38);
  }
- $('linebar').style.width=100*clamp((position-start)/Math.max(stopAt-start,.001),0,1)+'%';
  $('t1').setAttribute('offset',p);$('t2').setAttribute('offset',p);$('cursor').style.left=(100*p)+'%';
  $('elapsed').textContent=clock(position);$('seek').value=position;$('seek').setAttribute('aria-valuetext',clock(position));
 }
@@ -104,8 +142,13 @@ function setRange(a,b){
  for(const btn of presets)btn.setAttribute('aria-pressed',String(full?btn.dataset.secs==='0':Math.abs(+btn.dataset.secs-(to-from))<.01));
  waveform();draw(from);syncControls()
 }
+$('firstVerse').onclick=()=>{
+ const first=track.cues.find(c=>c.line);if(first)choose(Math.min(first.t,track.duration-.25),track.duration)
+};
 function mount(next){
  track=next;
+ track.keyName=typeof next.keyName==='string'?next.keyName.trim().slice(0,32):'';
+ $('songKey').textContent=track.keyName;
  window.DgrmBook?.mount(next);
  $('song').textContent=next.title;$('song').title=next.title;
  $('origin').textContent=(next.demo?'Demo originale':'Brano locale')+' · '+next.bpm+' BPM';
@@ -152,7 +195,7 @@ function dialog(edit){
  $('heading').textContent=edit?'Modifica testo':'Apri un brano';
  $('apply').textContent=edit?'Applica':'Apri nello studio';$('demo').hidden=edit;
  $('text').value=edit?(track.estimated?track.cues.map(c=>c.line).join('\n'):lrc(track.cues)):'';
- $('bpm').value=edit?track.bpm:120;$('error').textContent='';$('chosen').textContent='Scegli la base o un progetto';
+ $('keyName').value=edit?track.keyName:'';$('bpm').value=edit?track.bpm:120;$('error').textContent='';$('chosen').textContent='Scegli la base o un progetto';
  for(const key of ['audio','guide','wordsFile'])$(key).value='';
  $('importer').showModal()
 }
@@ -173,23 +216,23 @@ $('apply').onclick=async()=>{
  if(busy)return;
  busy=true;$('apply').disabled=$('demo').disabled=true;$('error').textContent='Preparo il brano…';
  try{
-  let bpm=+$('bpm').value,lyrics=$('text').value;
+  let bpm=+$('bpm').value,keyName=$('keyName').value.trim().slice(0,32),lyrics=$('text').value;
   if(!editing&&!file)throw Error('Scegli una base o un progetto .dgrm.');
   if(!editing&&/\.dgrm$/i.test(file.name)){
    const {meta,back,lead}=await unpack(file),d=meta.demo===true;
    const tracks=d?null:[await decode(back),lead?await decode(lead):null],duration=d?36:tracks[0].duration;
    const data=parse(meta.lyrics,duration),volume=v=>Number.isFinite(v)?clamp(v,0,100):75;
-   mount({title:meta.title||'Il mio brano',demo:d,bpm:meta.bpm,duration,tracks,back,guide:lead,base:volume(meta.base),lead:volume(meta.lead),...data,estimated:data.estimated||meta.estimated===true,from:meta.from,to:meta.to,ticks:meta.ticks});
+   mount({keyName:meta.keyName,title:meta.title||'Il mio brano',demo:d,bpm:meta.bpm,duration,tracks,back,guide:lead,base:volume(meta.base),lead:volume(meta.lead),...data,estimated:data.estimated||meta.estimated===true,from:meta.from,to:meta.to,ticks:meta.ticks});
   }else{
    if(!Number.isFinite(bpm)||bpm<40||bpm>240)throw Error('Indica un tempo tra 40 e 240 BPM.');
    if(editing){
     const changes=parse(lyrics,track.duration);
-    Object.assign(track,changes,{bpm});window.DgrmBook?.updated();$('origin').textContent=(track.demo?'Demo originale':'Brano locale')+' · '+bpm+' BPM';
+    Object.assign(track,changes,{bpm,keyName});$('songKey').textContent=keyName;window.DgrmBook?.updated();$('origin').textContent=(track.demo?'Demo originale':'Brano locale')+' · '+bpm+' BPM';
     renderLines();draw(position);show('lyrics')
    }else{
     const back=file,guide=$('guide').files[0]||null,baseBuffer=await decode(back),duration=baseBuffer.duration;
     const data=parse(lyrics,duration),tracks=[baseBuffer,guide?await decode(guide):null];
-    mount({title:back.name.replace(/\.[^.]*$/,'').slice(0,180)||'Il mio brano',demo:false,tracks,back,guide,duration,bpm,base:75,lead:guide?55:0,...data});
+    mount({keyName,title:back.name.replace(/\.[^.]*$/,'').slice(0,180)||'Il mio brano',demo:false,tracks,back,guide,duration,bpm,base:75,lead:guide?55:0,...data});
    }
   }
   $('importer').close();file=null;
@@ -199,7 +242,7 @@ $('apply').onclick=async()=>{
 };
 $('saveProject').onclick=()=>{
  const {title,bpm,base,lead,demo,estimated,cues,back,guide}=track;
- try{save(pack({title,bpm,base,lead,demo,estimated,lyrics:lrc(cues),from,to,ticks:$('ticks').checked},back,guide),nameOf(title)+'.dgrm');
+ try{save(pack({title,keyName:track.keyName,bpm,base,lead,demo,estimated,lyrics:lrc(cues),from,to,ticks:$('ticks').checked},back,guide),nameOf(title)+'.dgrm');
  tell('Il progetto contiene musica, testo e impostazioni. Salva le prese WAV separatamente.')}
  catch(e){tell(e.message)}
 };
@@ -298,10 +341,12 @@ function countIn(s,beat){
   o.connect(g);g.connect(ctx.destination);o.start(begin);o.stop(begin+.09)
  }
 }
-async function play(rec){
+async function play(rec,lesson=false){
  if(source||busy||rec&&staging)return;
- quiet();const start=rec||position>=to-.025?from:position;
- const s=source={rec,start,length:to-start,sync:!!staging,gain:{},nodes:[],title:track.title,volume:track.base/100};
+ const part=lesson&&!rec&&!staging?Music.example(track.cues,from,to):null;
+ if(lesson&&!part)return;
+ quiet();const start=part?part.first:rec||position>=to-.025?from:position;
+ const s=source={rec,lesson,start,length:to-start,sync:!!staging,gain:{},nodes:[],title:track.title,volume:track.base/100};
  syncControls();tell(rec?'Autorizza il microfono per registrare.':'Preparo la musica…');
  try{
   await audioContext().resume();if(source!==s)return;
@@ -313,29 +358,48 @@ async function play(rec){
    if(source!==s){stopMic(s.stream);return}
    setupMic(s)
   }
-  const beat=60/track.bpm,pre=rec&&$('ticks').checked?4*beat:0;
-  s.at=ctx.currentTime+.12+pre;
+  const beat=60/track.bpm,pre=part||rec&&$('ticks').checked?4*beat:0;
+  const firstAt=ctx.currentTime+.12,exampleLength=part?Math.min(part.until,track.tracks[1]?.duration||0)-start:0;
+  if(part&&exampleLength<.1)throw Error('guide');
+  s.at=firstAt+exampleLength+pre;
   track.tracks.forEach((buffer,i)=>{
    if(!buffer||s.start>=buffer.duration)return;
+   if(part){
+    const cue=ctx.createBufferSource(),level=ctx.createGain();
+    s.nodes.push(cue,level);cue.buffer=buffer;
+    const volume=i ? .86 : Math.min(.36,track.base/100);
+    level.gain.setValueAtTime(volume,firstAt);
+    level.gain.setValueAtTime(volume,firstAt+exampleLength-.06);
+    level.gain.linearRampToValueAtTime(0,firstAt+exampleLength);
+    cue.connect(level);level.connect(ctx.destination);cue.start(firstAt,start,exampleLength)
+   }
    const channel=i?'lead':'base',a=ctx.createBufferSource(),g=s.gain[channel]=ctx.createGain();
    s.nodes.push(a,g);a.buffer=buffer;g.gain.value=track[channel]/100;
    a.connect(g);g.connect(ctx.destination);a.start(s.at,start,Math.min(s.length,buffer.duration-start));
   });
   if(pre)countIn(s,beat);
   syncControls();
-  tell(rec?'Canta in cuffia. Stop salva la prova nella scheda Prese.':staging?'Premi Segna il verso quando entra la frase.':'Puoi regolare il mixer mentre ascolti. Registra riparte dall’inizio della selezione.');
+  tell(part?'Ascolta la guida. Dopo quattro battiti canta sulla base. Il microfono è spento.':rec?'Canta in cuffia. Stop salva la prova nella scheda Prese.':staging?'Premi Segna il verso quando entra la frase.':'Puoi regolare il mixer mentre ascolti. Registra riparte dall’inizio della selezione.');
+  let phase='';
   const tick=()=>{
    if(source!==s)return;
-   const t=ctx.currentTime-s.at;draw(start+Math.max(0,t),Math.min(pre,Math.max(0,-t)));
+   const t=ctx.currentTime-s.at;
+   if(part){
+    const step=t< -pre?'Esempio':t<0?'Preparati':'Tocca a te';
+    if(step!==phase){phase=step;$('state').textContent=step}
+   }
+   if(part&&t< -pre)draw(start+Math.max(0,ctx.currentTime-firstAt));
+   else draw(start+Math.max(0,t),Math.min(pre,Math.max(0,-t)));
    if(t>=s.length+(rec ? .29 : .01))stop('end');else s.animation=requestAnimationFrame(tick)
   };
-  s.timer=setTimeout(()=>{if(source===s)stop('end')},(pre+s.length+.68)*1000);tick()
+  s.timer=setTimeout(()=>{if(source===s)stop('end')},(exampleLength+pre+s.length+.68)*1000);tick()
  }catch(err){
   if(source!==s)return;
   if(staging){staging=null;renderLines()}
   stop('abort');tell(rec?'Microfono non disponibile. Apri la pagina in Safari o Chrome, consenti il microfono e riprova.':'Non riesco ad avviare l’audio. Riprova nel browser aggiornato.')
  }
 }
+$('example').onclick=()=>{const was=source?.lesson;if(source?.rec||busy||staging)return;stop('pause');if(was){draw(from);syncControls();tell('Prova interrotta.')}else play(false,true)};
 $('play').onclick=()=>source?stop('pause'):play(false);
 $('rec').onclick=()=>{if(source?.rec)stop();else{stop('pause');play(true)}};
 document.addEventListener('play',e=>{
@@ -428,7 +492,10 @@ mount(demo());
   $('rec').focus()
  };
  function openFromLink(){if(!source&&window.location?.hash==='#chatgpt')openCoach()}
- window.addEventListener('hashchange',openFromLink);openFromLink()
+ window.addEventListener('hashchange',openFromLink);
+ if(document.readyState==='loading'||document.readyState==='interactive'){
+  document.addEventListener('DOMContentLoaded',()=>Promise.resolve(window.DgrmBook?.ready).then(openFromLink),{once:true})
+ }else openFromLink()
 })();
 
 // Gli assistenti possono solo preparare un intervallo visibile. Nessun accesso ai file o al microfono.

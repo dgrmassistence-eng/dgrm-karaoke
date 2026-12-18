@@ -22,25 +22,120 @@ const Music = (() => {
       if(shift){offset=Number(shift[1])/1000;continue}
       const stamps=[...s.matchAll(/\[(\d{1,3}:[0-5]\d(?:[.,:]\d{1,3})?)\]/g)];
       if(!stamps.length&&/^\[[^\]]+\]$/.test(s))continue;
-      const line=s.replace(/^(\s*\[\d+:[^\]]+\])+\s*/,'').trim();
+      const body=s.replace(/^(\s*\[\d+:[^\]]+\])+\s*/,'').trim();
+      const tags=/<(\d{1,3}:[0-5]\d(?:[.,]\d{1,3})?)>/g;
+      const line=stamps.length?body.replace(tags,'').trim():body;
       if(line.length>320)throw Error('Dividi il testo in versi di massimo 320 caratteri.');
-      if(stamps.length)for(const m of stamps)timed.push({t:seconds(m[1].replace(/:(\d{1,3})$/,(last,f)=>m[1].split(':').length===3?'.'+f:last)),line});
+      if(stamps.length)for(const m of stamps){
+        const t=seconds(m[1].replace(/:(\d{1,3})$/,(last,f)=>m[1].split(':').length===3?'.'+f:last));
+        const cue={t,line};
+        if(stamps.length===1&&body!==line){
+          const parts=body.split(tags),words=[];
+          for(let i=0;i<parts.length;i+=2){
+            const at=i?seconds(parts[i-1]):t,word=parts[i].trim();
+            if(at<t||at<=(words.at(-1)?.t??-1))throw Error('I tempi delle parole devono essere in ordine.');
+            if(word)words.push({t:at,text:word});
+            else if(i&&i===parts.length-1)cue.end=at
+          }
+          if(words.length)cue.words=words
+        }
+        timed.push(cue)
+      }
       else plain.push(line);
     }
     if(timed.length+plain.length>1200)throw Error('Puoi aprire fino a 1.200 versi.');
     if(timed.length&&plain.length)throw Error('Alcuni versi non hanno un tempo. Usa un LRC completo o un testo senza tempi.');
     if(timed.length){
-      const cues=timed.map(c=>({t:Math.max(0,c.t+offset),line:c.line})).filter(c=>c.t<duration).sort((a,b)=>a.t-b.t);
+      const shift=t=>Math.max(0,t+offset);
+      const cues=timed.filter(c=>c.t+offset<duration).map(c=>{
+        c.t=shift(c.t);
+        if(c.words)c.words=c.words.map(w=>({...w,t:shift(w.t)}));
+        if(c.end!==undefined)c.end=shift(c.end);
+        return c
+      }).sort((a,b)=>a.t-b.t);
+      cues.forEach((c,i)=>{
+        if(!c.words)return;
+        const limit=cues[i+1]?.t??duration;
+        if(c.words.at(-1).t>=limit||c.words.some((w,j)=>j&&w.t<=c.words[j-1].t))
+          throw Error('Una parola supera il verso. Verifica i tempi del testo.');
+        if(c.end!==undefined)c.end=Math.min(c.end,limit)
+      });
       if(!cues.some(c=>c.line))throw Error('Nessun verso rientra nella durata del brano.');
       return {cues,estimated:false};
     }
     return {cues:plain.map((line,i)=>({line,t:i*duration/plain.length})),estimated:plain.length>0};
   }
-  function lrc(cues){
-    return cues.map(({line,t})=>{
+  function stamp(t){
       const n=Math.round(t*100);
-      return '['+String(Math.floor(n/6000)).padStart(2,'0')+':'+String(Math.floor(n/100)%60).padStart(2,'0')+'.'+String(n%100).padStart(2,'0')+']'+line;
+      return String(Math.floor(n/6000)).padStart(2,'0')+':'+String(Math.floor(n/100)%60).padStart(2,'0')+'.'+String(n%100).padStart(2,'0')
+  }
+  function lrc(cues){
+    return cues.map(({line,t,words,end})=>{
+      const body=words?words.map(w=>(w.t===t?'':'<'+stamp(w.t)+'>')+w.text).join(' ')+(end?'<'+stamp(end)+'>':''):line;
+      return '['+stamp(t)+']'+body;
     }).join('\n')+'\n';
+  }
+  // Autocorrelazione normalizzata su brevi finestre della sola guida.
+  // Non si legge il microfono. In assenza di una nota stabile il campo resta vuoto.
+  function pitch(buffer,start,end){
+    if(!buffer||end<=start||start>=buffer.duration)return null;
+    const data=buffer.getChannelData(0),step=Math.max(1,Math.round(buffer.sampleRate/6000));
+    const rate=buffer.sampleRate/step,n=Math.round(rate*.047),x=new Float32Array(n);
+    const votes=[];
+    for(let k=0;k<6;k++){
+      const t=start+Math.min(.46,end-start)*(.12+k*.14);
+      const first=Math.round(t*buffer.sampleRate)-Math.floor(n/2)*step;
+      if(first<0||first+n*step>=data.length)continue;
+      let mean=0,power=0;
+      for(let j=0;j<n;j++){
+        let value=0;
+        for(let l=0;l<step;l++)value+=data[first+j*step+l];
+        x[j]=value/step;mean+=x[j]
+      }
+      for(let j=0;j<n;j++){x[j]-=mean/n;power+=x[j]*x[j]}
+      if(power/n<.000012)continue;
+      let peak=.61,lag=0,prev=0,older=0;
+      for(let d=Math.floor(rate/880)-1;d<=Math.ceil(rate/75)+1;d++){
+        let dot=0,sq=0;
+        for(let j=d;j<n;j++){const a=x[j],b=x[j-d];dot+=a*b;sq+=a*a+b*b}
+        const r=2*dot/(sq+1e-10);
+        if(prev>older&&prev>=r&&prev-.0019*d>peak){
+          peak=prev-.0019*d;lag=d-1+.5*(r-older)/(2*prev-older-r)
+        }
+        older=prev;prev=r
+      }
+      if(lag)votes.push({midi:69+12*Math.log2(rate/lag/440),weight:peak*Math.sqrt(power)})
+    }
+    if(votes.length<2)return null;
+    let best=0,note=null;
+    for(const v of votes){
+      const near=votes.filter(p=>Math.abs(p.midi-v.midi)<1.15);
+      const score=near.reduce((s,p)=>s+p.weight,0);
+      if(near.length>=2&&score>best){best=score;note=Math.round(near.reduce((s,p)=>s+p.midi*p.weight,0)/score)}
+    }
+    return note
+  }
+  function noteName(note){
+    return note==null?'':['Do','Re♭','Re','Mi♭','Mi','Fa','Sol♭','Sol','La♭','La','Si♭','Si'][note%12]
+  }
+  function phrase(cue,limit,guide){
+    if(!cue?.line)return [];
+    const end=Math.min(cue.end??limit,limit),tokens=cue.line.trim().split(/\s+/);
+    const weights=tokens.map(t=>Math.max(1,(t.match(/[aeiouàèéìòù]+/gi)||[]).length));
+    const unit=(end-cue.t)/weights.reduce((a,b)=>a+b,0);
+    let cursor=cue.t;
+    const words=cue.words||tokens.map((text,i)=>{const t=cursor;cursor+=unit*weights[i];return {t,text}});
+    return words.map(({t,text},i)=>{
+      const stop=words[i+1]?.t??end;
+      return {t,text,stop,note:noteName(pitch(guide,t,stop))}
+    })
+  }
+  function example(cues,start,end){
+    const lines=cues.filter(c=>c.line&&c.t>=start-.01&&c.t<end);
+    if(!lines.length)return null;
+    const first=Math.max(start,lines[0].t),last=lines[1]&&lines[1].t-first<3?1:0;
+    const until=Math.min(end,first+8,lines[last].end??lines[last+1]?.t??end);
+    return until-first>=.25?{first,until}:null
   }
   function wav(samples,rate){
     const size=samples.length*2,ab=new ArrayBuffer(size+44),view=new DataView(ab);
@@ -129,7 +224,7 @@ const Music = (() => {
     for(let i=0;i<n;i++){bed[i]=Math.tanh(bed[i]*1.18)*.88;mel[i]+=(i>r*.22?mel[i-Math.floor(r*.22)]*.12:0)}
     return tracks;
   }
-  return {clock,seconds,parse,lrc,clamp,wav,pack,unpack,demo,demoText,maxBytes};
+  return {clock,seconds,parse,lrc,clamp,wav,pack,unpack,demo,demoText,maxBytes,phrase,noteName,example};
 })();
 if(typeof module!=='undefined') module.exports=Music;
 // Scegli una finestra continua sulla base dell'attività, senza intonare o trasformare la voce.

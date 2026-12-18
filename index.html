@@ -30,6 +30,7 @@
  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 10v4M7 6v12M12 2v20M17 7v10M22 9v6"/></symbol>
  <symbol id="i-talk" viewBox="0 0 24 24"><path d="M21 11.5a9 9 0 0 1-12.6 8.3L3 21l1.5-5A9 9 0 1 1 21 11.5Z"/><path d="M8 11v1m4-4v7m4-5v3"/></symbol>
  <symbol id="i-out" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+ <symbol id="i-tune" viewBox="0 0 24 24"><path d="M9 17V5l12-2v12M9 9l12-2"/><ellipse cx="6" cy="17.5" rx="3" ry="2.5"/><ellipse cx="18" cy="15.5" rx="3" ry="2.5"/></symbol>
 </svg>
 <header><div class="wrap head">
  <div class="logo"><svg aria-hidden="true"><use href="#i-wave"/></svg>DGRM <span>Karaoke</span></div>
@@ -47,7 +48,9 @@
   <div class="booth">
    <section class="stage" aria-label="Testo a tempo">
     <div class="row apart"><span id="part" class="tag">Introduzione</span><span class="tag" id="state">Pronto</span></div>
-    <div class="words"><div id="prev">Entra tra 4 s</div><h2 id="line">La città si accende piano</h2><div id="next">sotto i passi di chi va.</div><div class="linebar"><i id="linebar"></i></div></div>
+    <div class="tone"><span id="songKey"></span><span id="melody" title="Nota indicativa ricavata dalla guida"></span></div>
+    <div class="words"><div id="prev">Entra tra 4 s</div><h2 id="line">La città si accende piano</h2><div id="next">sotto i passi di chi va.</div></div>
+    <div class="duration"><div class="linebar"><i id="linebar"></i></div><span id="hold"></span></div>
     <div class="wave">
       <svg viewBox="0 0 720 60" preserveAspectRatio="none" aria-hidden="true">
        <defs><linearGradient id="tint"><stop id="t1" offset="0" stop-color="#ff7758"/><stop id="t2" offset="0" stop-color="#b9a7a5"/></linearGradient></defs>
@@ -57,6 +60,7 @@
     </div>
     <div class="times"><time id="elapsed">0:00</time><span id="center">Brano intero</span><time id="end">0:36</time></div>
    </section>
+   <button id="example"><svg aria-hidden="true"><use href="#i-tune"/></svg><span id="exampleLabel">Ascolta e canta</span><small id="exampleHint">Prima la guida, poi tu</small></button>
    <div class="transport">
     <button id="restart" class="square" title="Torna all’inizio della selezione" aria-label="Torna all’inizio della selezione"><svg><use href="#i-start"/></svg></button>
     <button id="play" class="light"><svg><use id="playIcon" href="#i-play"/></svg><span id="playText">Ascolta</span></button>
@@ -81,6 +85,7 @@
     <div class="choices" id="lengths"><button data-secs="0" aria-pressed="true">Tutto</button><button data-secs="20" aria-pressed="false">20 s</button><button data-secs="60" aria-pressed="false">1 min</button></div>
     <div class="bounds"><label>Da <input id="from" inputmode="decimal" aria-label="Inizio in minuti e secondi" value="0:00"></label><label>A <input id="to" inputmode="decimal" aria-label="Fine in minuti e secondi" value="0:36"></label><button id="cut">Applica</button></div>
     <label class="check"><input id="ticks" type="checkbox" checked> Quattro battiti prima di registrare</label>
+    <button id="firstVerse" class="small">Dal primo verso</button>
    </section>
    <section class="panel" id="lyrics" hidden>
     <div class="row apart"><h2>Testo</h2><button class="small" id="edit">Modifica</button></div>
@@ -126,6 +131,7 @@
   <div class="row apart"><label for="text"><b>Testo</b></label><label class="filebtn">Apri TXT o LRC<input id="wordsFile" type="file" accept=".txt,.lrc,text/plain"></label></div>
   <textarea id="text" rows="5" maxlength="80000" placeholder="Incolla il testo qui, un verso per riga. Puoi aggiungere i tempi durante l’ascolto."></textarea>
   <label class="row"><b>Tempo del conteggio</b><input type="number" id="bpm" min="40" max="240" value="120" inputmode="numeric"> BPM</label>
+  <label class="row keyEntry"><b>Tonalità</b><input id="keyName" maxlength="32" placeholder="Facoltativa"></label>
  </div>
  <p id="error" role="alert"></p>
  <div class="row apart"><button id="demo" class="quiet">Ripristina demo</button><button id="apply" class="primary">Apri nello studio</button></div>
@@ -134,6 +140,8 @@
  <div class="row apart"><h2 id="bookTitle">Quaderno</h2><button class="square close" aria-label="Chiudi"><svg><use href="#i-close"/></svg></button></div>
  <div class="row apart bookhead"><span class="tag" id="bookTrack"></span><button class="small" id="bookSave">Conserva qui</button></div>
  <p id="bookState" role="status"></p>
+ <label class="check"><input type="checkbox" id="resumeSong"> Riapri questo brano all’avvio su questo browser</label>
+ <p id="resumeInfo"></p>
  <div id="bookTabs" class="row">
   <button class="small" data-book="pages" aria-pressed="true">Appunti</button>
   <button class="small" data-book="archive" aria-pressed="false">Brani</button>
@@ -168,6 +176,7 @@
  <div class="row apart"><h2 id="manualHeading">La tua prima prova</h2><button class="square close" aria-label="Chiudi"><svg><use href="#i-close"/></svg></button></div>
  <h3>1. Scegli la musica</h3><p>Prova subito la melodia della demo o usa <b>Apri brano</b> per scegliere una base, una guida facoltativa e il testo. Un file LRC contiene già gli ingressi.</p>
  <h3>2. Dai il tempo ai versi</h3><p>Con il solo testo gli ingressi sono provvisori. In <b>Testo</b> premi <b>Segna a tempo</b> e tocca il pulsante a ogni verso, oppure usa la barra spaziatrice. Puoi riascoltare e salvare l’LRC.</p>
+ <h3>Ascolta e canta</h3><p>Ascolta la frase della guida. Entra dopo i quattro battiti e segui la parola illuminata. La barra indica quanto tenerla. Le note in alto sono stime della voce guida. Se il testo ha solo i tempi dei versi, le durate delle parole sono approssimative.</p>
  <h3>3. Registra con le cuffie</h3><p>Scegli una parte nel mixer. <b>Registra</b> riparte dall’inizio della selezione. Il microfono si apre solo con la tua autorizzazione. Per sentire il risultato usa <b>Prese</b>. Se il pannello blocca il microfono, apri la stessa pagina nel browser.</p>
  <h3>4. Conserva la prova</h3><p>Scarica i WAV prima di chiudere. Il progetto .dgrm conserva base, eventuale guida, impostazioni e versi sul tuo dispositivo. Scarica le registrazioni separatamente. Il Quaderno salva nel browser solo i progetti che scegli di conservare su questo dispositivo. Il file .dgrm non comprende appunti, chat e allegati del Quaderno.</p>
  <h3>Con un assistente IA</h3><p>Chiedigli di preparare un LRC con righe come <code>[00:04.00]Parto da qui</code>. Puoi importarlo senza inviargli la canzone. Gli assistenti compatibili possono impostare il tratto di prova nella pagina. Solo tu avvii la registrazione.</p>
