@@ -39,6 +39,7 @@ function syncControls(){
  $('recText').textContent=rec?(waiting?'Annulla':'Stop'):'Registra';
  $('level').hidden=!rec||waiting;
  $('rec').disabled=!!staging||busy;
+ $('voiceImport').disabled=$('hearDemo').disabled=rec||!!staging||busy;
  const canHear=track.demo||!!track.tracks?.[1],part=Music.example(track.cues,from,to);
  $('example').hidden=!canHear||!part||(!track.demo&&part.first>=track.tracks[1].duration);
  $('example').disabled=rec||!!staging||busy;
@@ -146,6 +147,7 @@ $('firstVerse').onclick=()=>{
  const first=track.cues.find(c=>c.line);if(first)choose(Math.min(first.t,track.duration-.25),track.duration)
 };
 function mount(next){
+ revokeTake('Hai cambiato brano. Accesso revocato.');
  track=next;
  track.keyName=typeof next.keyName==='string'?next.keyName.trim().slice(0,32):'';
  $('songKey').textContent=track.keyName;
@@ -271,38 +273,143 @@ $('stamp').onclick=stamp;
 document.addEventListener('keydown',e=>{
  if(e.code==='Space'&&staging&&!e.repeat&&!$('manual').open){e.preventDefault();stamp()}
 });
+// Accesso limitato alla sola presa scelta. Nessuna lettura di progetto o microfono.
+let activeTake=null,grantNumber=0;
+function revokeTake(reason='Accesso revocato.'){
+ const grant=activeTake;if(!grant)return;
+ activeTake=null;clearTimeout(grant.timer);grant.controller.abort();
+ grant.button.textContent='Voce per ChatGPT';grant.button.setAttribute('aria-pressed','false');
+ grant.status.textContent=reason
+}
+async function allowTake(owner,blob,info,button,status){
+ if(busy||source?.rec||staging)return;
+ if(activeTake?.owner===owner){revokeTake();return}
+ revokeTake('Hai scelto un’altra presa.');
+ const controller=new AbortController(),expires=Date.now()+600000;
+ const grant=activeTake={owner,button,status,controller,expires};
+ const available=()=>{
+  if(activeTake!==grant||controller.signal.aborted||Date.now()>=expires)throw Error('Condivisione scaduta o revocata.')
+ };
+ const tool={
+  name:'dgrm_presa_condivisa_'+(++grantNumber),title:'Ascolta la presa scelta dal cantante',
+  description:'Leggi le misure locali o il WAV mono della sola presa autorizzata per 10 minuti. Per il WAV concatena i blocchi decodificati da base64. Nessun accesso ad altri dati.',
+  inputSchema:{type:'object',properties:{azione:{type:'string',enum:['analisi','wav']},daByte:{type:'integer',minimum:0},lunghezza:{type:'integer',minimum:1,maximum:196608}},required:['azione'],additionalProperties:false},
+  async execute(input){
+   available();
+   if(!input||typeof input!=='object'||Object.keys(input).some(k=>!['azione','daByte','lunghezza'].includes(k)))throw Error('Richiesta non valida.');
+   if(input.azione==='analisi'){
+    status.textContent='L’agente ha richiesto l’analisi. Puoi revocare l’accesso.';
+    return {...info,formato:'audio/wav',byte:blob.size,scadenza:expires}
+   }
+   const {daByte=0,lunghezza=24576}=input;
+   if(input.azione!=='wav'||!Number.isSafeInteger(daByte)||daByte<0||daByte>=blob.size||!Number.isSafeInteger(lunghezza)||lunghezza<1||lunghezza>196608)
+    throw Error('Intervallo audio non valido.');
+   const bytes=new Uint8Array(await blob.slice(daByte,daByte+lunghezza).arrayBuffer());
+   available();
+   let data='';
+   for(let j=0;j<bytes.length;j+=8192)data+=String.fromCharCode(...bytes.subarray(j,j+8192));
+   status.textContent='L’agente ha richiesto l’audio della presa. Puoi revocare l’accesso.';
+   return {formato:'audio/wav',totale:blob.size,daByte,prossimo:daByte+bytes.length,base64:btoa(data)}
+  }
+ };
+ button.textContent='Revoca accesso';button.setAttribute('aria-pressed','true');
+ status.textContent='Preparo la condivisione…';
+ grant.timer=setTimeout(()=>{if(activeTake===grant)revokeTake('I 10 minuti sono terminati. Puoi condividere di nuovo.')},600000);
+ try{
+  await document.modelContext.registerTool(tool,{signal:controller.signal});
+  if(activeTake===grant)status.textContent='Presa disponibile per 10 minuti. Lascia aperta la pagina e scrivi «ascolta» nella chat. Nessun invio automatico.'
+ }catch{
+  if(activeTake===grant)revokeTake('Accesso non disponibile. Salva Voce WAV e allegalo in chat.')
+ }
+}
+window.addEventListener('pagehide',()=>revokeTake());
+function voiceCard(el,blob,report,info,filename){
+ const button=el.querySelector('.agentTake'),status=el.querySelector('.takeStatus'),share=el.querySelector('.nativeTake');
+ const compatible=typeof document.modelContext?.registerTool==='function';
+ const details=el.querySelector('.voiceData'),summary=el.querySelector('.takeSummary');
+ const pitch=report.zona?'Zona vocale '+report.zona.join(' – '):'Estensione incerta';
+ const lag=report.scartoMs;
+ const rhythm=lag==null?'Ritmo non confrontabile':Math.abs(lag)<40?'Ritmo vicino alla guida':Math.abs(lag)+' ms circa '+(lag<0?'in anticipo':'in ritardo')+' sulla guida';
+ const rows=[pitch,report.notaCentrale?'Nota centrale '+report.notaCentrale:'',rhythm,'Picco '+report.piccoDb+' dBFS',
+   report.centroSpettraleHz?'Centro spettrale '+report.centroSpettraleHz+' Hz (80–5000 Hz)':''];
+ summary.textContent=(report.notaCentrale?'Nota centrale '+report.notaCentrale+' · ':'')+'Picco '+report.piccoDb+' dBFS';
+ details.textContent=rows.filter(Boolean).join(' · ');
+ el.querySelector('.voiceTip').textContent=report.consiglio;
+ const hint=el.querySelector('.grantHint');
+ let file;
+ try{if(navigator.canShare&&navigator.share){
+   const f=new File([blob],filename,{type:'audio/wav'});
+   if(navigator.canShare({files:[f]}))file=f
+ }}catch{}
+ share.hidden=!file||!compatible;
+ const native=async()=>{
+  if(!file){el.querySelector('.dryFile').click();status.textContent='Allega il WAV nella tua chat e premi Invia.';return}
+  try{await navigator.share({files:[file]});status.textContent='Controlla nella destinazione che hai scelto.'}
+  catch(e){status.textContent=e.name==='AbortError'?'Condivisione annullata.':'Salva il WAV della voce e allegalo nella chat.'}
+ };
+ share.onclick=native;
+ button.onclick=compatible?()=>allowTake(el,blob,info,button,status):native;
+ hint.textContent=compatible?'Il pulsante rende voce e analisi accessibili agli agenti collegati a questa scheda per 10 minuti.':
+   file?'Scegli ChatGPT o il tuo agente nel menu di condivisione.':'Qui il pulsante scarica la voce da allegare alla chat.';
+ const copy=el.querySelector('.copyVoice');
+ copy.onclick=async()=>{
+  const text='Aiutami a migliorare questa presa mantenendo timbro e fraseggio. '+info.bpm+' BPM · '+info.durata+' s. Stime locali. '+details.textContent+'. '+report.consiglio;
+  try{await navigator.clipboard.writeText(text);copy.textContent='Copiato';setTimeout(()=>copy.textContent='Copia analisi',2500)}
+  catch{const box=el.querySelector('.copyFallback');box.value=text;box.hidden=false;box.focus();box.select()}
+ }
+}
 function createTake(s,t){
  const rate=ctx.sampleRate,n=Math.min(s.raw.length,Math.round(t*rate));
- let dry=s.raw.slice(0,n),peak=0;for(let i=0;i<n;i++)peak=Math.max(peak,Math.abs(dry[i]));
+ const dry=s.raw.slice(0,n);let peak=0;for(let i=0;i<n;i++)peak=Math.max(peak,Math.abs(dry[i]));
  if(!n||peak<.00005){tell('Non sento il microfono. Controlla la sorgente audio e riprova.');return}
- const id=++number,base=s.back,offset=Math.round(s.start*rate),name=nameOf(s.title)+'-'+id;
+ const id=++number,name=nameOf(s.title)+'-'+id;
  const el=document.createElement('article');el.className='take';
- el.innerHTML='<h3></h3><small></small><audio controls preload="metadata" aria-label="Solo voce"></audio><div class="row"><a class="download">Voce WAV</a><button class="small blend">Con la base</button><button class="quiet small remove">Rimuovi</button></div>';
- el.querySelector('h3').textContent='Presa '+id+' · '+s.title;
- el.querySelector('small').textContent=clock(s.start,true)+' – '+clock(s.start+t,true)+' · Solo voce'+(peak>.985?' · Segnale alto, allontanati dal microfono.':'');
- const voice=url(wav(dry,rate)),a=el.querySelector('a');
- el.querySelector('audio').src=voice;a.href=voice;a.download=name+'-voce.wav';saved.add(id);a.onclick=()=>saved.delete(id);
- let mixURL=null;
- const blend=el.querySelector('.blend');
- blend.onclick=()=>{
+ el.innerHTML=`<h3></h3><small class="takeSpan"></small>
+ <div class="row switches"><button class="small blend" aria-pressed="true">Con la base</button><button class="small dry" aria-pressed="false">Solo voce</button></div>
+ <audio controls preload="metadata" aria-label="Riascolta la presa"></audio>
+ <button class="blue agentTake" aria-pressed="false"><svg aria-hidden="true"><use href="#i-talk"/></svg>Voce per ChatGPT</button>
+ <small class="grantHint"></small><p class="takeStatus" role="status"></p>
+ <details class="voiceStats"><summary class="takeSummary"></summary><p class="voiceData"></p>
+ <small>Stime indicative. Il centro spettrale descrive la distribuzione del suono e dipende anche dal microfono. Lo scarto può includere la latenza.</small>
+ <button class="small copyVoice">Copia analisi</button><textarea hidden readonly class="copyFallback" aria-label="Analisi da copiare"></textarea></details>
+ <p class="voiceTip"></p>
+ <div class="row takeFiles"><a class="download dryFile">Voce WAV</a><a class="download mixFile">Mix WAV</a><button class="small nativeTake" hidden>Condividi WAV</button><button class="quiet small remove">Rimuovi</button></div>`;
+ el.querySelector('h3').textContent=(s.imported?'Voce importata ':s.demoTake?'Esempio ':'Presa ')+id+' · '+s.title;
+ el.querySelector('.takeSpan').textContent=clock(s.start,true)+' – '+clock(s.start+t,true)+(s.demoTake?' · Melodia sintetica':'');
+ const raw=wav(dry,rate),voice=url(raw),a=el.querySelector('.dryFile');
+ a.href=voice;a.download=name+'-voce.wav';
+ if(!s.imported&&!s.demoTake)saved.add(id);
+ a.onclick=()=>saved.delete(id);
+ const report=Music.analyzeVoice(dry,rate,s.guide,s.start);
+ let mixURL;
+ try{mixURL=url(Music.voiceMix(dry,rate,s.back,s.start,s.volume,report))}catch{mixURL=null}
+ const mixLink=el.querySelector('.mixFile');
+ mixLink.hidden=!mixURL;mixLink.href=mixURL||'';mixLink.download=name+'-mix.wav';
+ const audio=el.querySelector('audio'),mixButton=el.querySelector('.blend'),dryButton=el.querySelector('.dry');
+ mixButton.disabled=!mixURL;
+ const switchTo=mix=>{
   if(source?.rec||staging)return;
-  stop('pause');quiet();const mix=new Float32Array(n),gain=Math.min(14,.79/peak);
-  const left=base.getChannelData(0),right=base.getChannelData(Math.min(1,base.numberOfChannels-1));
-  for(let i=0;i<n;i++)mix[i]=.97*Math.tanh(gain*dry[i]+s.volume*.5*((left[i+offset]||0)+(right[i+offset]||0)));
-  const block=document.createElement('div');block.innerHTML='<small>Voce con base</small><audio controls aria-label="Voce con base"></audio><a class="download">Mix WAV</a>';
-  mixURL=url(wav(mix,rate));block.querySelector('audio').src=mixURL;block.querySelector('a').href=mixURL;block.querySelector('a').download=name+'-mix.wav';
-  el.append(block);blend.hidden=true;block.querySelector('audio').play().catch(()=>{})
+  const wasPlaying=!!audio.src&&!audio.paused,time=audio.currentTime||0;
+  audio.src=mix&&mixURL?mixURL:voice;
+  if(time>0&&time<t-.05)audio.currentTime=time;
+  mixButton.setAttribute('aria-pressed',String(mix));dryButton.setAttribute('aria-pressed',String(!mix));
+  if(wasPlaying)audio.play().catch(()=>{})
  };
- window.DgrmBook?.take(el,dry,rate,name);
+ audio.src=mixURL||voice;
+ if(!mixURL){mixButton.setAttribute('aria-pressed','false');dryButton.setAttribute('aria-pressed','true')}
+ mixButton.onclick=()=>switchTo(true);dryButton.onclick=()=>switchTo(false);
+ voiceCard(el,raw,report,{...report,bpm:s.demoTake?120:Number(track.bpm),inizio:s.start,campionamento:rate,esempio:!!s.demoTake},a.download);
+ if(!s.demoTake)window.DgrmBook?.take(el,dry,rate,name);
  const remove=el.querySelector('.remove');
  remove.onclick=()=>{
   if(remove.textContent!=='Conferma'){remove.textContent='Conferma';setTimeout(()=>{remove.textContent='Rimuovi'},4500);return}
+  if(activeTake?.owner===el)revokeTake();
   el.querySelectorAll('audio').forEach(p=>p.pause());release(voice);release(mixURL);el.dispatchEvent?.(new Event('discard'));saved.delete(id);el.remove();$('count').textContent=String($('list').childElementCount);
   if(!$('list').childElementCount)$('aboutTakes').textContent='Nessuna registrazione in questa sessione.'
  };
  $('list').prepend(el);$('list').scrollTop=0;$('count').textContent=String($('list').childElementCount);
- $('aboutTakes').textContent='Salva il WAV della voce prima di uscire. Il mix aggiunge la base senza la guida.';
- show('takes');tell('Presa pronta. Salva la voce in WAV prima di chiudere.');$('takes').scrollIntoView?.({block:'nearest',behavior:'smooth'})
+ $('aboutTakes').textContent='Riascolta e scegli cosa condividere. Salva le prese prima di uscire.';
+ show('takes');tell(!mixURL?'Mix non disponibile. Salva la voce WAV.':s.demoTake?'Esempio strumentale. Il microfono è spento.':'Mix pronto. Puoi passare alla voce sola mentre ascolti.');$('takes').scrollIntoView?.({block:'nearest',behavior:'smooth'})
 }
 function stop(reason='stop'){
  const s=source;if(!s)return;source=null;clearTimeout(s.timer);cancelAnimationFrame(s.animation);
@@ -343,6 +450,7 @@ function countIn(s,beat){
 }
 async function play(rec,lesson=false){
  if(source||busy||rec&&staging)return;
+ if(rec)revokeTake('Nuova registrazione. Accesso revocato.');
  const part=lesson&&!rec&&!staging?Music.example(track.cues,from,to):null;
  if(lesson&&!part)return;
  quiet();const start=part?part.first:rec||position>=to-.025?from:position;
@@ -351,7 +459,7 @@ async function play(rec,lesson=false){
  try{
   await audioContext().resume();if(source!==s)return;
   if(!track.tracks){track.tracks=Music.demo(ctx);waveform()}
-  s.back=track.tracks[0];
+  s.back=track.tracks[0];s.guide=track.tracks[1];
   if(rec){
    if(!navigator.mediaDevices?.getUserMedia||!ctx.createScriptProcessor)throw Error('mic');
    s.stream=await navigator.mediaDevices.getUserMedia({video:false,audio:{echoCancellation:false,autoGainControl:false,noiseSuppression:false,channelCount:1}});
@@ -498,7 +606,7 @@ mount(demo());
  }else openFromLink()
 })();
 
-// Gli assistenti possono solo preparare un intervallo visibile. Nessun accesso ai file o al microfono.
+// Lo strumento di preparazione è separato dalla condivisione temporanea di una presa.
 let toolsLife;
 function register(){
  if(typeof document.modelContext?.registerTool!=='function'||toolsLife)return;
@@ -520,3 +628,32 @@ function register(){
  try{Promise.resolve(document.modelContext.registerTool(tool,{signal:toolsLife.signal})).catch(()=>{})}catch{}
 }
 window.addEventListener('pagehide',()=>{toolsLife?.abort();toolsLife=null});window.addEventListener('pageshow',register);register();
+
+// Importazione locale di un canto già registrato. La demo non utilizza il brano dell’utente.
+async function useExistingVoice(file){
+ if(source?.rec||busy||staging)return;
+ stop('pause');quiet();busy=true;syncControls();tell('Preparo l’ascolto…');
+ try{
+  const c=audioContext();
+  if(!file){
+   const [back,melody]=Music.demo(c);
+   const raw=melody.getChannelData(0).slice(4*c.sampleRate,12*c.sampleRate);
+   createTake({raw,start:4,back,title:'Fuori orario',volume:.7,demoTake:true},8);
+   return
+  }
+  const input=await decode(file),rate=c.sampleRate;
+  if(!track.tracks)track.tracks=Music.demo(c);
+  const duration=Math.min(input.duration,to-from);
+  if(duration<.35)throw Error('Scegli una parte di almeno mezzo secondo.');
+  const raw=input.getChannelData(0).slice(0,Math.round(duration*rate));
+  if(input.numberOfChannels>1){
+   const right=input.getChannelData(1);
+   for(let i=0;i<raw.length;i++)raw[i]=(raw[i]+right[i])*.5
+  }
+  createTake({raw,start:from,back:track.tracks[0],guide:track.tracks[1],title:track.title,volume:track.base/100,imported:true},duration);
+  if(input.duration>duration+.02)tell('Ho usato i primi '+clock(duration,true)+' della voce. Il file originale resta intatto.')
+ }catch(err){tell(err.message||'Audio non disponibile. Riprova con un WAV.')}
+ finally{busy=false;syncControls()}
+}
+$('voiceImport').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)useExistingVoice(f)};
+$('hearDemo').onclick=()=>useExistingVoice(null);

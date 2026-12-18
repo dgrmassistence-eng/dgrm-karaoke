@@ -19,6 +19,17 @@ In **Testo → Modifica** puoi indicare la tonalità e i tempi delle singole par
 
 In **Quaderno** puoi scegliere **Riapri questo brano all’avvio** per uno dei progetti salvati. Il browser conserva localmente il riferimento al brano. Per salvare un nuovo intervallo o i volumi premi **Aggiorna**. Togli la spunta per tornare alla demo all’avvio. La riapertura non avvia né il suono né il microfono. Evitala su un browser condiviso.
 
+## Dopo la registrazione
+
+Lo studio prepara un mix stereo con la base e la tua voce. Applica un filtro sui bassi, regola il livello, attenua la base mentre canti e limita i picchi. Mantiene intonazione, pause e attacchi. **Con la base** e **Solo voce** cambiano l’ascolto. **Voce WAV** conserva la traccia mono originale. Il mix copre la durata della presa, senza la guida.
+
+Apri la riga della nota centrale per le stime della zona cantata, del centro spettrale e dello scarto rispetto alla guida. La zona comprende la parte centrale delle note rilevate, non tutta l’estensione vocale. Il centro spettrale è la mediana dei baricentri di potenza fra 80 e 5000 Hz nelle finestre sonore. Registra con lo stesso microfono alla stessa distanza per confrontare due prove. Rumori, riverbero e latenza possono falsare le misure. Questi dati non identificano la persona.
+
+- Con **Voce per ChatGPT**, in un pannello compatibile, rendi la voce selezionata e il riepilogo disponibili agli agenti collegati alla scheda per dieci minuti. Restano esclusi base, guida, altre prese, versi, appunti e chat. Scrivi «ascolta» nella conversazione già aperta. Il sito non può avviare un turno dell’assistente.
+- **Revoca accesso**, la chiusura della pagina, la rimozione della presa, un nuovo brano, una nuova registrazione o la condivisione di un’altra presa interrompono l’accesso. I dati già letti restano al destinatario. Condividi soltanto se sai quali agenti sono collegati.
+- Su altri browser scegli la destinazione dal menu di condivisione oppure allega il file WAV scaricato. **Copia analisi** permette di condividere le stime senza allegare audio.
+- Per una registrazione esistente apri **Prese → Importa voce o prova la demo**. Importa una traccia isolata che inizi nel punto scelto. Lo studio usa solo i primi secondi che rientrano nella selezione. Per provare senza voce puoi scegliere la demo strumentale separata dal tuo brano.
+
 ## Prova con ChatGPT
 
 Premi il pulsante blu accanto al titolo o [apri la scelta rapida](https://dgrm.studio/karaoke/#chatgpt). Scegli **La mia voce**, **A tempo** o **Per Suno**. Leggi la proposta prima di aprire la chat. Con **Prepara qui** imposti la selezione, i quattro battiti e il volume della guida, se presente. Per Suno lo studio porta la selezione fra 15 e 60 secondi se il brano lo consente. La registrazione inizia solo con **Registra**.

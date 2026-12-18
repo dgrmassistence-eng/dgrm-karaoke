@@ -51,7 +51,7 @@ function studio(hash=''){
   async decodeAudioData(){return this.createBuffer(1,12000*70)}
  }
  let c={Music:M,document:dom,window:{addEventListener(){},AudioContext:Context},navigator:{mediaDevices:{async getUserMedia(){stats.mic++;if(stats.denied)throw Error('denied');return{getTracks:()=>[{stop(){stats.stopped++}}],getAudioTracks:()=>[{}]}}}},URL:{createObjectURL(blob){stats.blobs.push(blob);return 'blob:demo'},revokeObjectURL(){}},AbortController,console,Blob,clearTimeout(){},cancelAnimationFrame(){},requestAnimationFrame(){},setTimeout(){}};
- c.window.location={hash};vm.createContext(c);const run=code=>vm.runInContext(code,c);
+ c.window.location={hash};c.btoa=btoa;vm.createContext(c);const run=code=>vm.runInContext(code,c);
  run(fs.readFileSync(root+'studio.js','utf8'));return {stats,run,ids,dom}
 }
 test('Riproduzione, integrazione agente, consenso, revoca, WAV voce e mix',async()=>{
@@ -161,4 +161,62 @@ test('Esempio e base partono sullo stesso verso con quattro battiti di distanza,
  assert.equal(ids.state.textContent,'Esempio');ids.example.click();assert.equal(run('source'),null);
  ids.firstVerse.click();assert.equal(run('from'),4);assert.equal(run('to'),36);
  assert.equal(stats.mic,0);
+});
+test('Profilo della presa, segnale debole e ritardo rispetto alla guida',()=>{
+ const r=24000,n=r*4,x=new Float32Array(n),dry=new Float32Array(n);
+ for(let i=0;i<n;i++){
+  const t=i/r,amp=.02+.21*Math.max(0,Math.sin(2*Math.PI*2.35*t))**2;
+  x[i]=amp*Math.sin(2*Math.PI*220*t)
+ }
+ dry.set(x.subarray(0,n-.12*r),.12*r);
+ const report=M.analyzeVoice(dry,r,{sampleRate:r,duration:4,getChannelData:()=>x});
+ assert.equal(report.notaCentrale,'La3');assert(Math.abs(report.centroSpettraleHz-220)<6);
+ assert.equal(report.scartoMs,120);assert.equal(report.piccoDb,-13);
+ const quiet=M.analyzeVoice(new Float32Array(r),r);
+ assert.equal(quiet.notaCentrale,null);assert.equal(quiet.centroSpettraleHz,null);assert.equal(quiet.scartoMs,null);
+ assert.match(quiet.consiglio,/basso/);
+});
+test('Mix stereo automatico, attacco e voce originale invariati',async()=>{
+ const rate=12000,v=new Float32Array(rate),l=new Float32Array(rate*2),r=l.slice();
+ v[1200]=.8;l[rate+450]=.6;r[rate+450]=-.5;const clone=v.slice();
+ const mix=M.voiceMix(v,rate,{numberOfChannels:2,getChannelData:i=>i?r:l},1,.8,M.analyzeVoice(v,rate));
+ const b=Buffer.from(await mix.arrayBuffer());
+ assert.equal(b.readUInt16LE(22),2);assert.equal(b.readUInt32LE(24),rate);assert.equal(b.length,44+rate*4);
+ assert(b.readInt16LE(44+450*4)>0&&b.readInt16LE(46+450*4)<0);
+ assert(b.readInt16LE(44+1200*4)>0);assert.equal(b.readInt16LE(44+1199*4),0);
+ assert.deepEqual(v,clone);
+});
+test('La presa resta privata fino al clic. L’agente legge solo la voce autorizzata, con scadenza e revoca',async()=>{
+ const {run,dom,stats,ids}=studio();
+ const initial=dom.tool;
+ await run('useExistingVoice(null)');
+ assert.equal(dom.tool,initial);assert.equal(stats.mic,0);assert.equal(stats.blobs.length,2);
+ const el=ids.list.children[0],button=el.querySelector('.agentTake');
+ await button.onclick();
+ const grant=dom.tool,meta=await grant.execute({azione:'analisi'});
+ assert(meta.esempio);assert.equal(meta.byte,stats.blobs[0].size);
+ assert(!JSON.stringify(meta).includes('Fuori orario'));assert(!JSON.stringify(meta).includes('base64'));
+ await assert.rejects(grant.execute({azione:'wav',daByte:-1}));
+ await assert.rejects(grant.execute({azione:'wav',lunghezza:196609}));
+ await assert.rejects(grant.execute({azione:'wav',mix:true}));
+ const blocks=[];
+ for(let i=0;i<meta.byte;){
+  const chunk=await grant.execute({azione:'wav',daByte:i});blocks.push(Buffer.from(chunk.base64,'base64'));i=chunk.prossimo
+ }
+ assert.deepEqual(Buffer.concat(blocks),Buffer.from(await stats.blobs[0].arrayBuffer()));
+ await button.onclick();await assert.rejects(grant.execute({azione:'analisi'}));
+ await button.onclick();const renewed=dom.tool;
+ run('Date.now=()=>9999999999999');
+ await assert.rejects(renewed.execute({azione:'wav'}));
+ assert.equal(stats.mic,0)
+});
+test('Cambio presa, eliminazione e registrazione bloccano gli accessi precedenti',async()=>{
+ const {run,dom,ids}=studio();await run('useExistingVoice(null)');
+ const first=ids.list.children[0];await first.querySelector('.agentTake').onclick();const initial=dom.tool;
+ await run('useExistingVoice(null)');const other=ids.list.children[0];await other.querySelector('.agentTake').onclick();
+ await assert.rejects(initial.execute({azione:'wav'}));const token=dom.tool;
+ other.querySelector('.remove').click();other.querySelector('.remove').click();
+ await assert.rejects(token.execute({azione:'analisi'}));
+ await first.querySelector('.agentTake').onclick();const another=dom.tool;
+ await run('play(true)');await assert.rejects(another.execute({azione:'analisi'}));run('stop()')
 });

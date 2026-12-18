@@ -7,6 +7,12 @@ description: Prepara una prova karaoke locale da una base, un testo e una guida 
 
 Lavora soltanto sui file che l’utente ha scelto per questa prova. Conserva gli originali. Tieni i file personali fuori dal repository. Il progetto contiene copie dell’audio. Non inviarlo a servizi remoti e non attivare il microfono.
 
+## Ricevere una presa scelta
+
+Quando l’utente chiede di ascoltare la presa, cerca nella scheda del karaoke lo strumento WebMCP attivo con prefisso `dgrm_presa_condivisa_`. Solo l’utente sceglie quale presa condividere tramite **Voce per ChatGPT**. Se lo strumento manca, non azionare la condivisione per conto dell’utente. Chiedi il clic o il WAV.
+
+Usa `{"azione":"analisi"}` per durata, stime, frequenza di campionamento e dimensione in byte. Per ascoltare leggi `{"azione":"wav","daByte":0,"lunghezza":24576}`, poi continua da `prossimo` fino a `totale`. Decodifica ogni blocco base64 separatamente e concatena i byte in ordine senza stampare il contenuto. Scarta i blocchi se cambia la presa o viene revocato l’accesso. Non inviare il file ad altri servizi. Se hai ricevuto solo le stime, dillo. Non presentare la demo come un canto reale.
+
 ## Senza strumenti locali
 
 Prepara il testo UTF-8 con un verso per riga. Se disponi di ingressi reali, restituisci un file LRC come questo.

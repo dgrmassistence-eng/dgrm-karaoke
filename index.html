@@ -95,12 +95,16 @@
     <div id="lines"></div>
    </section>
    <section class="panel" id="takes" hidden>
-    <h2>Le tue registrazioni</h2><p id="aboutTakes">Qui ritrovi le prove di questa sessione. Puoi salvare la voce da sola o ascoltarla sulla base.</p>
+    <h2>Le tue registrazioni</h2><p id="aboutTakes">Registra per ottenere un mix e un’analisi. Dopo il riascolto scegli Voce per ChatGPT.</p>
     <div id="list"></div>
+    <details class="moreTakes"><summary>Importa voce o prova la demo</summary>
+     <p>La voce parte dall’inizio della selezione. Il mix copre al massimo la parte selezionata.</p>
+     <div class="row"><label class="filebtn">Importa voce<input id="voiceImport" type="file" accept="audio/*,.wav,.mp3,.m4a,.webm" aria-label="Importa voce"></label><button id="hearDemo" class="small">Esempio senza microfono</button></div>
+    </details>
    </section>
   </aside>
  </div>
- <footer><span><svg><use href="#i-lock"/></svg>Audio e testi restano sul tuo dispositivo.</span><div><a href="https://github.com/dgrmassistence-eng/dgrm-karaoke" target="_blank" rel="noopener noreferrer">Codice su GitHub</a> <a href="https://dgrm.studio/" target="_blank" rel="noopener noreferrer">DGRM Studio</a></div></footer>
+ <footer><span><svg><use href="#i-lock"/></svg>Audio e testi restano qui finché scegli di condividerli.</span><div><a href="https://github.com/dgrmassistence-eng/dgrm-karaoke" target="_blank" rel="noopener noreferrer">Codice su GitHub</a> <a href="https://dgrm.studio/" target="_blank" rel="noopener noreferrer">DGRM Studio</a></div></footer>
 </main>
 <dialog id="coach" aria-labelledby="coachTitle">
  <div class="row apart"><span class="coachBrand"><svg aria-hidden="true"><use href="#i-talk"/></svg>Prova con ChatGPT</span><button class="square close" aria-label="Chiudi"><svg><use href="#i-close"/></svg></button></div>
@@ -179,6 +183,7 @@
  <h3>Ascolta e canta</h3><p>Ascolta la frase della guida. Entra dopo i quattro battiti e segui la parola illuminata. La barra indica quanto tenerla. Le note in alto sono stime della voce guida. Se il testo ha solo i tempi dei versi, le durate delle parole sono approssimative.</p>
  <h3>3. Registra con le cuffie</h3><p>Scegli una parte nel mixer. <b>Registra</b> riparte dall’inizio della selezione. Il microfono si apre solo con la tua autorizzazione. Per sentire il risultato usa <b>Prese</b>. Se il pannello blocca il microfono, apri la stessa pagina nel browser.</p>
  <h3>4. Conserva la prova</h3><p>Scarica i WAV prima di chiudere. Il progetto .dgrm conserva base, eventuale guida, impostazioni e versi sul tuo dispositivo. Scarica le registrazioni separatamente. Il Quaderno salva nel browser solo i progetti che scegli di conservare su questo dispositivo. Il file .dgrm non comprende appunti, chat e allegati del Quaderno.</p>
+ <h3>5. Condividi una presa</h3><p>In <b>Prese</b> confronta base e voce sola. <b>Voce per ChatGPT</b> permette agli agenti compatibili collegati a questa pagina di leggere per dieci minuti solo il WAV della voce scelta e le relative misure. Scrivi «ascolta» nella chat. Revoca l’accesso quando vuoi. I dati già letti restano all’assistente. In altri browser usa il menu di condivisione o allega il WAV. La pagina non avvia chat né invia file a Suno.</p>
  <h3>Con un assistente IA</h3><p>Chiedigli di preparare un LRC con righe come <code>[00:04.00]Parto da qui</code>. Puoi importarlo senza inviargli la canzone. Gli assistenti compatibili possono impostare il tratto di prova nella pagina. Solo tu avvii la registrazione.</p>
 </dialog>
 </body></html>

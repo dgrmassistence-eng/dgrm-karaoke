@@ -137,12 +137,124 @@ const Music = (() => {
     const until=Math.min(end,first+8,lines[last].end??lines[last+1]?.t??end);
     return until-first>=.25?{first,until}:null
   }
-  function wav(samples,rate){
-    const size=samples.length*2,ab=new ArrayBuffer(size+44),view=new DataView(ab);
+  // Profilo acustico della presa. Stime descrittive, senza riconoscimento del cantante.
+  function energyFrames(x,rate,offset=0,length=x.length-offset){
+    const step=Math.round(.02*rate),values=[];
+    for(let i=0;i<length;i+=step){
+      const end=Math.min(length,i+step);let power=0;
+      for(let j=i;j<end;j++)power+=(x[offset+j]||0)**2;
+      values.push(Math.sqrt(power/(end-i)))
+    }
+    return values
+  }
+  function quantile(sorted,q){return sorted[Math.round(q*(sorted.length-1))]}
+  function timing(a,b){
+    if(!b||a.length<80)return null;
+    // Confronto delle variazioni del livello, entro 220 ms. Nessuna correzione del tempo.
+    const normalize=arr=>{
+      const top=quantile(arr.slice().sort((x,y)=>x-y),.9);
+      return arr.map(v=>Math.log1p(12*v/(top+.00001)))
+    };
+    const x=normalize(a),y=normalize(b),scores=[];
+    for(let d=-11;d<=11;d++){
+      let xx=0,yy=0,xy=0,ax=0,ay=0;const len=x.length-22;
+      for(let i=11;i<x.length-11;i++){
+        const p=x[i+d],q=y[i];xx+=p*p;yy+=q*q;xy+=p*q;ax+=p;ay+=q
+      }
+      scores.push((xy-ax*ay/len)/Math.sqrt(Math.max(1e-10,(xx-ax*ax/len)*(yy-ay*ay/len))))
+    }
+    const best=Math.max(...scores),idx=scores.indexOf(best);
+    if(best<.42||idx===0||idx===22||best-quantile(scores.slice().sort((x,y)=>x-y),.5)<.065)return null;
+    return (idx-11)*20
+  }
+  // Baricentro dello spettro di potenza, fra 80 Hz e 5 kHz, su finestre sonore.
+  function centroid(x,rate,mid){
+    const n=1024,real=new Float64Array(n),im=new Float64Array(n);
+    for(let j=0;j<n;j++)real[j]=(x[mid+j-n/2]||0)*(.5-.5*Math.cos(2*Math.PI*j/n));
+    for(let i=1,j=0;i<n;i++){
+      let bit=n>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;
+      if(i<j){const tmp=real[i];real[i]=real[j];real[j]=tmp}
+    }
+    for(let size=2;size<=n;size*=2){
+      const h=size/2;
+      for(let j=0;j<h;j++){
+        const angle=-2*Math.PI*j/size,c=Math.cos(angle),s=Math.sin(angle);
+        for(let i=j;i<n;i+=size){
+          const k=i+h,a=real[k]*c-im[k]*s,b=real[k]*s+im[k]*c;
+          real[k]=real[i]-a;im[k]=im[i]-b;real[i]+=a;im[i]+=b
+        }
+      }
+    }
+    let mass=0,moment=0;
+    for(let i=Math.ceil(80*n/rate);i<=Math.min(n/2,Math.floor(5000*n/rate));i++){
+      const e=real[i]**2+im[i]**2;mass+=e;moment+=e*i*rate/n
+    }
+    return mass>1e-8?moment/mass:null
+  }
+  function analyzeVoice(dry,rate,guide,start=0){
+    const db=x=>Math.round(20*Math.log10(Math.max(.000001,x)));
+    const duration=dry.length/rate,levels=energyFrames(dry,rate),step=Math.round(.02*rate);
+    const sorted=levels.slice().sort((a,b)=>a-b),loud=quantile(sorted,.95)||0;
+    const floor=Math.max(.0008,loud*.10);
+    let peak=0,clipped=0,active=0,power=0;
+    for(const sample of dry){const p=Math.abs(sample);peak=Math.max(peak,p);if(p>.998)clipped++}
+    for(const energy of levels)if(energy>floor){active++;power+=energy*energy}
+    const average=Math.sqrt(power/Math.max(1,active)),notes=[],centers=[];
+    const voice={sampleRate:rate,duration,getChannelData:()=>dry};
+    const stride=Math.max(4,Math.ceil(levels.length/150));
+    for(let i=0;i<levels.length;i+=stride){
+      if(levels[i]<floor)continue;
+      const t=i*step/rate,note=pitch(voice,t,Math.min(t+.10,duration));
+      if(note==null)continue;
+      const center=centroid(dry,rate,i*step+Math.round(.04*rate));
+      if(center!=null){notes.push(note);centers.push(center)}
+    }
+    notes.sort((a,b)=>a-b);centers.sort((a,b)=>a-b);
+    const enough=notes.length>=4&&active>=16&&peak>.005;
+    const reference=guide&&guide.sampleRate===rate&&guide.duration+.01>=start+duration
+      ?energyFrames(guide.getChannelData(0),rate,Math.round(start*rate),dry.length):null;
+    const lag=enough?timing(levels,reference):null;
+    const name=n=>noteName(n)+(Math.floor(n/12)-1);
+    const tip=clipped>2||peak>.995?'Il livello sfiora il limite. Allontanati un po’ dal microfono.':
+      db(peak)<-26?'Segnale basso. Avvicinati al microfono e riprova con le cuffie.':
+      !enough?'Poche note stabili. Riprova con una frase continua e la base in cuffia.':
+      lag!=null&&Math.abs(lag)>=80?'Prova il conteggio con cuffie a filo. Una parte dello scarto può dipendere dal dispositivo.':
+      'Confronta il mix con la voce sola. Nella prossima presa conserva il tuo modo di pronunciare le parole.';
+    return {durata:Math.round(duration*100)/100,piccoDb:db(peak),livelloDb:active?db(average):null,
+      notaCentrale:enough?name(quantile(notes,.5)):null,
+      zona:enough?[name(quantile(notes,.15)),name(quantile(notes,.85))]:null,
+      centroSpettraleHz:enough?Math.round(quantile(centers,.5)):null,scartoMs:lag,consiglio:tip}
+  }
+  // Mix PCM stereo. Nessun allineamento forzato. Il WAV asciutto rimane separato.
+  function voiceMix(dry,rate,base,start,volume,report){
+    const offset=Math.round(start*rate),left=base.getChannelData(0),right=base.getChannelData(Math.min(1,base.numberOfChannels-1));
+    const gain=clamp(10**((-16-(report.livelloDb??-16))/20),.25,9);
+    const n=dry.length,ab=pcmHeader(n,rate,2),view=new DataView(ab);
+    const hp=Math.exp(-2*Math.PI*62/rate),attack=Math.exp(-1/(.005*rate)),release=Math.exp(-1/(.13*rate));
+    let before=0,filtered=0,envelope=0;
+    for(let i=0;i<n;i++){
+      filtered=hp*(filtered+dry[i]-before);before=dry[i];
+      const strength=Math.abs(filtered)*gain,coeff=strength>envelope?attack:release;
+      envelope=strength+(envelope-strength)*coeff;
+      const direct=filtered*gain/Math.sqrt(Math.max(1,envelope/.37));
+      const bed=volume*(1-.23*clamp(envelope/.18,0,1));
+      const a=direct+bed*(left[i+offset]||0),b=direct+bed*(right[i+offset]||0);
+      const peak=Math.max(Math.abs(a),Math.abs(b)),factor=peak>.81?(.81+.16*Math.tanh((peak-.81)/.16))/peak:1;
+      view.setInt16(44+4*i,Math.round(32767*a*factor),true);
+      view.setInt16(46+4*i,Math.round(32767*b*factor),true)
+    }
+    return new Blob([ab],{type:'audio/wav'})
+  }
+  function pcmHeader(count,rate,channels){
+    const size=count*channels*2,ab=new ArrayBuffer(size+44),view=new DataView(ab);
     const str=(i,s)=>{for(let k=0;k<s.length;k++)view.setUint8(i+k,s.charCodeAt(k))};
     const int=(i,n)=>view.setUint32(i,n,true),short=(i,n)=>view.setUint16(i,n,true);
-    str(0,'RIFF');int(4,size+36);str(8,'WAVEfmt ');int(16,16);short(20,1);short(22,1);
-    int(24,rate);int(28,rate*2);short(32,2);short(34,16);str(36,'data');int(40,size);
+    str(0,'RIFF');int(4,size+36);str(8,'WAVEfmt ');int(16,16);short(20,1);short(22,channels);
+    int(24,rate);int(28,rate*2*channels);short(32,2*channels);short(34,16);str(36,'data');int(40,size);
+    return ab
+  }
+  function wav(samples,rate){
+    const ab=pcmHeader(samples.length,rate,1),view=new DataView(ab);
     for(let i=0;i<samples.length;i++)view.setInt16(44+2*i,Math.round(32767*clamp(samples[i],-1,1)),true);
     return new Blob([ab],{type:'audio/wav'});
   }
@@ -224,7 +336,7 @@ const Music = (() => {
     for(let i=0;i<n;i++){bed[i]=Math.tanh(bed[i]*1.18)*.88;mel[i]+=(i>r*.22?mel[i-Math.floor(r*.22)]*.12:0)}
     return tracks;
   }
-  return {clock,seconds,parse,lrc,clamp,wav,pack,unpack,demo,demoText,maxBytes,phrase,noteName,example};
+  return {clock,seconds,parse,lrc,clamp,wav,pack,unpack,demo,demoText,maxBytes,phrase,noteName,example,analyzeVoice,voiceMix};
 })();
 if(typeof module!=='undefined') module.exports=Music;
 // Scegli una finestra continua sulla base dell'attività, senza intonare o trasformare la voce.

@@ -176,7 +176,7 @@ window.DgrmBook=(()=>{
  };
  function take(el,dry,rate,name){
   const selected=voiceWindow(dry,rate);
-  const links=el.querySelector('.row');
+  const links=el.querySelector('.takeFiles');
   if(!selected){
    const hint=document.createElement('small');hint.textContent='Per Voices in Suno registra almeno 15 secondi.';el.append(hint)
   }else{

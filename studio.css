@@ -89,3 +89,25 @@ dialog{background:#202124;color:var(--type);padding:24px;max-width:min(515px,94v
 @media(max-width:540px){.stage{min-height:311px;grid-template-rows:auto auto 1fr auto 38px auto}.tone{font-size:.875rem;gap:6px}.words{gap:12px;padding:17px 0}#line{font-size:clamp(1.72rem,7.5vw,2.4rem)}#prev,#next{font-size:1.03rem}.duration{margin-bottom:3px}#example{margin-top:11px;gap:6px;padding:0 11px;font-size:.9rem}#exampleHint{font-size:.77rem;max-width:49%;text-align:right}.transport{margin-top:9px}}
 @media(max-width:380px){#example svg{display:none}#example{font-size:.85rem;padding-inline:8px}#exampleHint{font-size:.73rem}}
 @media(forced-colors:active){#line .sing{background:none;color:Highlight}}
+
+/* Riascolto, analisi e consegna della sola presa scelta. */
+#list{max-height:min(65svh,700px)}
+.take h3{line-height:1.28}
+.take .takeSpan{margin:4px 0 12px}
+.take .switches{gap:4px;background:#101114;padding:4px;border-radius:12px}
+.take .switches button{min-height:36px;border-radius:9px;flex:1;background:none;color:#cfd1d7}
+.take .switches button[aria-pressed=true]{color:#fff3e7;background:#543129}
+.take .agentTake{width:100%;margin-top:4px;min-height:45px}
+.take .agentTake[aria-pressed=true]{color:#c4deff;border-color:#6292e9;background:#183565}
+.take small{line-height:1.45}
+.take .grantHint{margin-top:7px;font-size:.81rem}
+.take .takeStatus{color:#acd1ff;margin:8px 0;font-size:.9rem}
+.take .takeStatus:empty{margin:0}
+.voiceStats,.moreTakes{border-top:1px solid #414248;margin-top:13px;font-size:.87rem}
+.voiceStats summary,.moreTakes summary{cursor:pointer;line-height:1.4;padding:12px 0;color:#ffcaac;font-weight:620}
+.voiceStats p,.take .voiceTip,.moreTakes p{font-size:.875rem;line-height:1.44;margin:0 0 12px}
+.take .copyVoice{margin:10px 0}
+.moreTakes .row{flex-wrap:wrap}
+.take .takeFiles{gap:6px}
+.take .remove{order:10}
+.live .agentTake,.live .nativeTake{pointer-events:none;opacity:.5}
